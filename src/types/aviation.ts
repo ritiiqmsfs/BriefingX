@@ -1,0 +1,313 @@
+export type SimTarget = 'MSFS2024' | 'XPLANE12';
+
+export type WeatherSourceId =
+  | 'realworld'
+  | 'vatsim'
+  | 'ivao'
+  | 'beyondatc'
+  | 'sayintentions'
+  | 'manual';
+
+export type TtsProvider = 'browser' | 'openai' | 'elevenlabs';
+
+export type WeightUnit = 'kgs' | 'lbs';
+
+export interface AirportInfo {
+  icao: string;
+  iata: string;
+  name: string;
+  elevationFt: number;
+  plannedRunway: string;
+  transitionAltFt: number;
+  transitionLevel: string;
+  metarRaw: string;
+  tafRaw: string;
+}
+
+export interface ProcedureFix {
+  ident: string;
+  name: string;
+  stage: string;
+  viaAirway: string;
+  altitudeFt: number;
+  speedKt: number;
+  distanceNm: number;
+  trackTrue: number;
+  moraFt: number;
+  isSidStar: boolean;
+}
+
+export interface ProcedureInfo {
+  ident: string;
+  runway: string;
+  transition: string;
+  initialClimbOrDescFt: number;
+  msaFt: number;
+  fixes: ProcedureFix[];
+  summary: string;
+}
+
+export interface WeightBalance {
+  unit: WeightUnit;
+  paxCount: number;
+  paxWeightEach: number;
+  bagCount: number;
+  bagWeightTotal: number;
+  cargoWeight: number;
+  payloadTotal: number;
+  oew: number;
+  estZfw: number;
+  maxZfw: number;
+  estTow: number;
+  maxTow: number;
+  estLdw: number;
+  maxLdw: number;
+}
+
+export interface FuelPlan {
+  unit: WeightUnit;
+  blockFuel: number;
+  taxiFuel: number;
+  tripFuel: number;
+  contingencyFuel: number;
+  alternateFuel: number;
+  finalReserveFuel: number;
+  extraFuel: number;
+  minTakeoffFuel: number;
+  estLandingFuel: number;
+  avgFuelFlow: number;
+}
+
+export interface FlightPlan {
+  id: string;
+  isDemo: boolean;
+  simbriefUser?: string;
+  callsign: string;
+  airlineIcao: string;
+  flightNumber: string;
+  aircraftIcao: string;
+  aircraftName: string;
+  registration: string;
+  airac: string;
+  cruiseFl: string;
+  cruiseAltFt: number;
+  costIndex: string;
+  routeDistanceNm: number;
+  estTimeEnrouteMin: number;
+  blockTimeMin: number;
+  routeString: string;
+  origin: AirportInfo;
+  destination: AirportInfo;
+  alternate: AirportInfo | null;
+  sid: ProcedureInfo;
+  star: ProcedureInfo;
+  weights: WeightBalance;
+  fuel: FuelPlan;
+  remarks: string[];
+  generatedAt: string;
+}
+
+export type FlightCategory = 'VFR' | 'MVFR' | 'IFR' | 'LIFR';
+
+export interface MetarToken {
+  raw: string;
+  category:
+    | 'station'
+    | 'time'
+    | 'modifier'
+    | 'wind'
+    | 'visibility'
+    | 'rvr'
+    | 'weather'
+    | 'clouds'
+    | 'temp'
+    | 'pressure'
+    | 'trend'
+    | 'remark'
+    | 'other';
+  label: string;
+  explanation: string;
+  severity?: 'normal' | 'caution' | 'warning';
+}
+
+export interface WindComponents {
+  runwayDesignator: string;
+  runwayHeading: number;
+  headwindKt: number; // negative means tailwind
+  crosswindKt: number;
+  crosswindSide: 'LEFT' | 'RIGHT' | 'ALIGNED';
+  gustCrosswindKt: number | null;
+}
+
+export interface DecodedMetar {
+  raw: string;
+  station: string;
+  obsTimeZulu: string;
+  isAuto: boolean;
+  isCavok: boolean;
+  flightCategory: FlightCategory;
+  windDirDeg: number | 'VRB' | null;
+  windSpeedKt: number | null;
+  windGustKt: number | null;
+  windVariableRange: string | null;
+  windSummary: string;
+  windComponents: WindComponents | null;
+  visibilityMeters: number | null;
+  visibilitySummary: string;
+  rvrSummaries: string[];
+  weatherPhenomena: string[];
+  cloudLayers: { code: string; coverage: string; baseFt: number | null; type?: string }[];
+  ceilingFt: number | null;
+  temperatureC: number | null;
+  dewpointC: number | null;
+  qnhHpa: number | null;
+  altimeterInHg: number | null;
+  trendSummary: string | null;
+  remarksRaw: string | null;
+  icingRisk: boolean;
+  highlights: { level: 'info' | 'caution' | 'warning'; text: string }[];
+  tokens: MetarToken[];
+}
+
+export interface AtisBroadcast {
+  type: 'combined' | 'departure' | 'arrival' | string;
+  code: string;
+  callsign: string;
+  frequency: string;
+  text: string;
+  source: string;
+}
+
+export interface DecodedAtis {
+  raw: string;
+  source: string;
+  callsign: string;
+  frequency: string;
+  infoLetter: string | null;
+  infoPhonetic: string | null;
+  obsTimeZulu: string | null;
+  departureRunways: string[];
+  arrivalRunways: string[];
+  expectedApproaches: string[];
+  transitionLevel: string | null;
+  qnhText: string | null;
+  embeddedMetar: string | null;
+  notices: string[];
+  runwayMismatchWarning: string | null;
+}
+
+export interface WeatherAtisResult {
+  icao: string;
+  source: WeatherSourceId;
+  sourceLabel: string;
+  status: 'live' | 'metar_only' | 'fallback' | 'needs_key' | 'manual' | 'offline';
+  note: string;
+  metar: string;
+  taf: string;
+  atisBroadcasts: AtisBroadcast[];
+  fetchedAt: string;
+}
+
+export type AircraftFamily =
+  | 'AIRBUS_FBW'
+  | 'BOEING_JET'
+  | 'REGIONAL_JET'
+  | 'TURBOPROP'
+  | 'GENERAL_AVIATION';
+
+export interface EngineOutPlan {
+  aircraftFamily: AircraftFamily;
+  familyLabel: string;
+  runway: string;
+  eoAccelAltFt: number;
+  msaFt: number;
+  overweightLanding: boolean;
+  overweightMargin: number;
+  weightUnit: WeightUnit;
+  rtoBeforeV1: string[];
+  afterV1Immediate: string[];
+  eosidLateral: string;
+  eosidVertical: string;
+  flapRetractionGuidance: string;
+  returnOrDivertPlan: string;
+  customNotes: string;
+}
+
+export interface ArrivalMissedApproachPlan {
+  aircraftFamily: AircraftFamily;
+  runway: string;
+  expectedApproach: string;
+  missedApproachAltFt: number;
+  decisionFuel: number;
+  weightUnit: WeightUnit;
+  landingWeightMargin: number;
+  overMaxLandingWeight: boolean;
+  goAroundSteps: string[];
+  oeiGoAroundNote: string;
+  diversionPlan: string;
+}
+
+export interface BriefingChapter {
+  id: string;
+  phase: 'departure' | 'arrival';
+  title: string;
+  badge: string;
+  displayText: string;
+  spokenText: string;
+}
+
+export interface AppSettings {
+  simTarget: SimTarget;
+  simbriefUsername: string;
+  weatherSource: WeatherSourceId;
+  sayIntentionsApiKey: string;
+  atisRelayApiKey: string;
+  beyondAtcLogPath: string;
+  ttsProvider: TtsProvider;
+  browserVoiceName: string;
+  ttsRate: number;
+  openaiApiKey: string;
+  openaiModel: string;
+  openaiVoice: string;
+  elevenLabsApiKey: string;
+  elevenLabsVoiceId: string;
+  usePhoneticReadout: boolean;
+}
+
+export interface SimBridgeStatus {
+  platform: string;
+  msfs2024: {
+    supported: boolean;
+    protocol: string;
+    connected: boolean;
+    note: string;
+  };
+  xplane12: {
+    supported: boolean;
+    protocol: string;
+    connected: boolean;
+    note: string;
+  };
+}
+
+export interface UpdaterState {
+  status:
+    | 'idle'
+    | 'dev-mode'
+    | 'checking'
+    | 'available'
+    | 'downloading'
+    | 'downloaded'
+    | 'not-available'
+    | 'error';
+  currentVersion: string;
+  availableVersion: string | null;
+  releaseNotes: string;
+  progressPercent: number;
+  bytesPerSecond: number;
+  transferredBytes: number;
+  totalBytes: number;
+  message: string;
+  checkedAt: string | null;
+}
+
