@@ -1,18 +1,26 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ArrowRight,
+  CloudRain,
+  Compass,
   Download,
   DownloadCloud,
+  LayoutDashboard,
+  Menu,
+  Moon,
   Pause,
   Plane,
   PlaneLanding,
   PlaneTakeoff,
   Play,
-  Radio,
   RefreshCw,
+  Scale,
   Settings,
+  ShieldAlert,
   Square,
+  Sun,
   Volume2,
+  X,
 } from 'lucide-react';
 import type {
   AppSettings,
@@ -28,7 +36,6 @@ import {
   fetchSimbriefRaw,
   fetchWeatherAndAtis,
   getUpdaterState,
-  isElectronEnv,
   subscribeUpdaterEvents,
   triggerCheckForUpdates,
   triggerQuitAndInstallUpdate,
@@ -42,15 +49,19 @@ import { buildArrivalMissedApproach, buildDepartureEop } from './engine/eopEngin
 import { decodeMetar } from './engine/metarDecoder';
 import { DEMO_FLIGHTS, parseSimbriefOfp } from './engine/simbriefParser';
 import { ttsController } from './engine/ttsService';
-import { ArrivalBriefingView } from './components/ArrivalBriefingView';
-import { DepartureBriefingView } from './components/DepartureBriefingView';
+import { EngineOutView } from './components/EngineOutView';
+import { FlightImportModal } from './components/FlightImportModal';
+import { OverviewView, type NavSection } from './components/OverviewView';
+import { ProceduresView } from './components/ProceduresView';
 import { SettingsModal } from './components/SettingsModal';
-import { SourcesInspectorView } from './components/SourcesInspectorView';
 import { SpokenBriefingView } from './components/SpokenBriefingView';
+import { WeatherAtisView } from './components/WeatherAtisView';
+import { WeightsFuelView } from './components/WeightsFuelView';
 
-const STORAGE_KEY = 'briefingx_settings_v1';
+const STORAGE_KEY = 'briefingx_settings_v2';
 
 const DEFAULT_SETTINGS: AppSettings = {
+  theme: 'light',
   simTarget: 'MSFS2024',
   simbriefUsername: '',
   weatherSource: 'realworld',
@@ -70,7 +81,7 @@ const DEFAULT_SETTINGS: AppSettings = {
 
 function loadSavedSettings(): AppSettings {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
+    const raw = localStorage.getItem(STORAGE_KEY) || localStorage.getItem('briefingx_settings_v1');
     if (!raw) return DEFAULT_SETTINGS;
     return { ...DEFAULT_SETTINGS, ...JSON.parse(raw) };
   } catch {
@@ -89,18 +100,13 @@ function pickAtisBroadcast(
   return combined || broadcasts[0];
 }
 
-function formatMinutes(min: number): string {
-  const h = Math.floor(min / 60);
-  const m = min % 60;
-  return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
-}
-
-type ActiveTab = 'departure' | 'arrival' | 'spoken' | 'sources';
-
 export function App() {
   const [settings, setSettings] = useState<AppSettings>(loadSavedSettings);
-  const [activeTab, setActiveTab] = useState<ActiveTab>('departure');
+  const [phase, setPhase] = useState<'departure' | 'arrival'>('departure');
+  const [section, setSection] = useState<NavSection>('overview');
+  const [sidebarOpen, setSidebarOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
 
   // Active flight state
   const [flight, setFlight] = useState<FlightPlan>(DEMO_FLIGHTS.EDDF_EGLL);
@@ -108,7 +114,7 @@ export function App() {
   const [isImportingOfp, setIsImportingOfp] = useState(false);
   const [importError, setImportError] = useState<string | null>(null);
 
-  // Editable operational parameters
+  // Operational overrides
   const [depRunway, setDepRunway] = useState(flight.origin.plannedRunway);
   const [arrRunway, setArrRunway] = useState(flight.destination.plannedRunway);
   const [eoAccelAgl, setEoAccelAgl] = useState(1500);
@@ -125,15 +131,21 @@ export function App() {
   const [manualArrAtis, setManualArrAtis] = useState('');
 
   // TTS state
-  const [spokenPhaseTab, setSpokenPhaseTab] = useState<'departure' | 'arrival'>('departure');
   const [browserVoices, setBrowserVoices] = useState<SpeechSynthesisVoice[]>([]);
-  const [ttsStatus, setTtsStatus] = useState<'idle' | 'loading' | 'playing' | 'paused' | 'error'>('idle');
+  const [ttsStatus, setTtsStatus] = useState<'idle' | 'loading' | 'playing' | 'paused' | 'error'>(
+    'idle'
+  );
   const [ttsError, setTtsError] = useState<string | null>(null);
   const [activeChapterIdx, setActiveChapterIdx] = useState<number | null>(null);
-  const [activePhasePlaying, setActivePhasePlaying] = useState<'departure' | 'arrival' | null>(null);
-  const [lastAudioDownload, setLastAudioDownload] = useState<{ url: string; filename: string } | null>(null);
+  const [activePhasePlaying, setActivePhasePlaying] = useState<'departure' | 'arrival' | null>(
+    null
+  );
+  const [lastAudioDownload, setLastAudioDownload] = useState<{
+    url: string;
+    filename: string;
+  } | null>(null);
 
-  // Simulator bridge & auto-updater status
+  // Simulator bridge & auto-updater
   const [simBridge, setSimBridge] = useState<SimBridgeStatus | null>(null);
   const [updaterState, setUpdaterState] = useState<UpdaterState | null>(null);
 
@@ -143,13 +155,18 @@ export function App() {
       try {
         localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
       } catch {
-        // Ignore quota error
+        // Ignore storage error
       }
       return next;
     });
   }, []);
 
-  // Load browser TTS voices, sim bridge & auto-updater events on mount
+  // Sync theme attribute on <html>
+  useEffect(() => {
+    document.documentElement.setAttribute('data-theme', settings.theme);
+  }, [settings.theme]);
+
+  // Mount lifecycle: voices, sim bridge, auto-updater
   useEffect(() => {
     const refreshVoices = () => setBrowserVoices(ttsController.listBrowserVoices());
     refreshVoices();
@@ -166,7 +183,7 @@ export function App() {
     };
   }, []);
 
-  // Refresh live weather & ATIS for origin & destination
+  // Fetch live weather & ATIS
   const refreshWeatherFeeds = useCallback(
     async (targetFlight: FlightPlan, sourceOverride?: WeatherSourceId) => {
       const src = sourceOverride ?? settings.weatherSource;
@@ -177,7 +194,7 @@ export function App() {
           source: 'manual',
           sourceLabel: 'Manual Override',
           status: 'manual',
-          note: 'Manual mode active — use Paste ATIS/METAR to supply custom weather or switch to a live source.',
+          note: 'Manual mode active.',
           metar: manualDepMetar || targetFlight.origin.metarRaw,
           taf: targetFlight.origin.tafRaw,
           atisBroadcasts: [],
@@ -188,7 +205,7 @@ export function App() {
           source: 'manual',
           sourceLabel: 'Manual Override',
           status: 'manual',
-          note: 'Manual mode active — use Paste ATIS/METAR to supply custom weather or switch to a live source.',
+          note: 'Manual mode active.',
           metar: manualArrMetar || targetFlight.destination.metarRaw,
           taf: targetFlight.destination.tafRaw,
           atisBroadcasts: [],
@@ -211,7 +228,7 @@ export function App() {
             source: src,
             sourceLabel: src.toUpperCase(),
             status: 'fallback' as const,
-            note: `Live feed unavailable (${err.message}). Using SimBrief OFP weather.`,
+            note: `Live feed unavailable (${err.message}). Showing SimBrief OFP weather.`,
             metar: targetFlight.origin.metarRaw,
             taf: targetFlight.origin.tafRaw,
             atisBroadcasts: [],
@@ -228,7 +245,7 @@ export function App() {
             source: src,
             sourceLabel: src.toUpperCase(),
             status: 'fallback' as const,
-            note: `Live feed unavailable (${err.message}). Using SimBrief OFP weather.`,
+            note: `Live feed unavailable (${err.message}). Showing SimBrief OFP weather.`,
             metar: targetFlight.destination.metarRaw,
             taf: targetFlight.destination.tafRaw,
             atisBroadcasts: [],
@@ -251,17 +268,15 @@ export function App() {
     ]
   );
 
-  // Trigger weather refresh when flight or weather source changes
   useEffect(() => {
     refreshWeatherFeeds(flight);
   }, [flight.id, settings.weatherSource]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Handle SimBrief OFP Import
   const handleSimbriefImport = async (e: React.FormEvent) => {
     e.preventDefault();
     const cleaned = simbriefInput.trim();
     if (!cleaned) {
-      setImportError('Enter your SimBrief Username or numeric Pilot ID to import your latest OFP.');
+      setImportError('Please enter your SimBrief Username or numeric Pilot ID.');
       return;
     }
     setIsImportingOfp(true);
@@ -283,8 +298,10 @@ export function App() {
       setManualArrMetar('');
       setManualArrAtis('');
       setCustomEosidNotes('');
+      setImportOpen(false);
+      setSection('overview');
     } catch (err) {
-      setImportError(err instanceof Error ? err.message : 'Failed to fetch SimBrief OFP.');
+      setImportError(err instanceof Error ? err.message : 'Failed to import SimBrief OFP.');
     } finally {
       setIsImportingOfp(false);
     }
@@ -305,7 +322,7 @@ export function App() {
     setCustomEosidNotes('');
   };
 
-  // Effective METAR & ATIS strings (manual override > live feed > SimBrief OFP)
+  // Effective METAR & ATIS
   const effectiveDepMetarRaw =
     manualDepMetar.trim() || originFeed?.metar || flight.origin.metarRaw;
   const effectiveArrMetarRaw =
@@ -341,7 +358,6 @@ export function App() {
     [manualArrAtis, flight.destination.icao, destFeed?.atisBroadcasts]
   );
 
-  // Decoded briefings
   const depMetar = useMemo(
     () => decodeMetar(effectiveDepMetarRaw, depRunway),
     [effectiveDepMetarRaw, depRunway]
@@ -363,7 +379,6 @@ export function App() {
     () => buildDepartureEop(flight, depRunway, customEosidNotes, eoAccelAgl),
     [flight, depRunway, customEosidNotes, eoAccelAgl]
   );
-
   const arrMissed = useMemo(
     () => buildArrivalMissedApproach(flight, arrRunway, arrAtis),
     [flight, arrRunway, arrAtis]
@@ -393,7 +408,6 @@ export function App() {
     [flight, arrMetar, arrAtis, arrMissed, settings.usePhoneticReadout]
   );
 
-  // TTS Playback Helpers
   const ttsCallbacks = useMemo(
     () => ({
       onStartChapter: (idx: number) => setActiveChapterIdx(idx),
@@ -408,23 +422,22 @@ export function App() {
           setActivePhasePlaying(null);
         }
       },
-      onAudioReady: (url: string, filename: string) =>
-        setLastAudioDownload({ url, filename }),
+      onAudioReady: (url: string, filename: string) => setLastAudioDownload({ url, filename }),
     }),
     []
   );
 
-  const handlePlayAll = (phase: 'departure' | 'arrival', startIndex = 0) => {
-    const chapters = phase === 'departure' ? depChapters : arrChapters;
-    setActivePhasePlaying(phase);
-    setSpokenPhaseTab(phase);
+  const handlePlayAll = (targetPhase: 'departure' | 'arrival', startIndex = 0) => {
+    const chapters = targetPhase === 'departure' ? depChapters : arrChapters;
+    setPhase(targetPhase);
+    setActivePhasePlaying(targetPhase);
     ttsController.playChapters(chapters, startIndex, settings, ttsCallbacks, false);
   };
 
-  const handlePlaySingleChapter = (phase: 'departure' | 'arrival', index: number) => {
-    const chapters = phase === 'departure' ? depChapters : arrChapters;
-    setActivePhasePlaying(phase);
-    setSpokenPhaseTab(phase);
+  const handlePlaySingleChapter = (targetPhase: 'departure' | 'arrival', index: number) => {
+    const chapters = targetPhase === 'departure' ? depChapters : arrChapters;
+    setPhase(targetPhase);
+    setActivePhasePlaying(targetPhase);
     ttsController.playChapters(chapters, index, settings, ttsCallbacks, true);
   };
 
@@ -435,152 +448,305 @@ export function App() {
     setActivePhasePlaying(null);
   };
 
-  const currentlyPlayingChapters =
-    activePhasePlaying === 'arrival' ? arrChapters : depChapters;
-  const activeChapterObj =
-    activeChapterIdx !== null ? currentlyPlayingChapters[activeChapterIdx] : null;
+  const navigateTo = (target: NavSection) => {
+    setSection(target);
+    setSidebarOpen(false);
+    window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
+  };
+
+  const isDep = phase === 'departure';
+  const currentMetar = isDep ? depMetar : arrMetar;
+  const activeRunway = isDep ? depRunway : arrRunway;
+
+  const pageMeta: Record<NavSection, { title: string; subtitle: string }> = {
+    overview: {
+      title: isDep ? 'Departure Overview' : 'Arrival Overview',
+      subtitle: `${flight.callsign} · ${flight.origin.icao} → ${flight.destination.icao} · ${flight.aircraftName}`,
+    },
+    weather: {
+      title: isDep ? `Departure Weather & ATIS (${flight.origin.icao})` : `Destination Weather & ATIS (${flight.destination.icao})`,
+      subtitle: `Active Runway ${activeRunway || '--'} · ${currentMetar.flightCategory} · Source: ${settings.weatherSource.toUpperCase()}`,
+    },
+    procedures: {
+      title: isDep ? `SID & Initial Routing (${flight.sid.ident})` : `STAR & Descent (${flight.star.ident})`,
+      subtitle: `${isDep ? flight.origin.icao : flight.destination.icao} RWY ${activeRunway || '--'} · MSA ${
+        isDep ? flight.sid.msaFt.toLocaleString() : flight.star.msaFt.toLocaleString()
+      } ft`,
+    },
+    eop: {
+      title: isDep ? 'Engine Out Procedures (EOP / EOSID)' : 'Missed Approach & OEI Go-Around',
+      subtitle: `${depEop.familyLabel} SOP · RWY ${activeRunway || '--'}`,
+    },
+    weights: {
+      title: 'Weights, Passengers & Fuel',
+      subtitle: `${flight.weights.paxCount} PAX · TOW ${flight.weights.estTow.toLocaleString()} ${flight.weights.unit} · Block Fuel ${flight.fuel.blockFuel.toLocaleString()} ${flight.fuel.unit}`,
+    },
+    spoken: {
+      title: 'Spoken Flight Deck Briefing',
+      subtitle: `${isDep ? 'Departure' : 'Arrival'} Captain Briefing · ${settings.ttsProvider.toUpperCase()} TTS`,
+    },
+  };
+
+  const playingChapters = activePhasePlaying === 'arrival' ? arrChapters : depChapters;
+  const activeChapterObj = activeChapterIdx !== null ? playingChapters[activeChapterIdx] : null;
 
   return (
-    <div className="app-shell">
-      {/* Top Avionics Header */}
-      <header className="top-header">
-        <div className="top-header-inner">
-          <div className="brand-group">
-            <div className="brand-mark">
-              <Plane size={19} />
+    <div className="efb-layout">
+      {/* Mobile Sidebar Backdrop */}
+      <div
+        className={`sidebar-backdrop ${sidebarOpen ? 'open' : ''}`}
+        onClick={() => setSidebarOpen(false)}
+      />
+
+      {/* Left Sidebar */}
+      <aside className={`efb-sidebar ${sidebarOpen ? 'open' : ''}`} aria-label="Primary Navigation">
+        <div className="sidebar-brand">
+          <div className="brand-lockup">
+            <div className="brand-icon">
+              <Plane size={18} />
             </div>
             <div>
-              <div className="brand-title">
-                BriefingX
-                <span className="badge badge-neutral" style={{ fontSize: 10 }}>
-                  {isElectronEnv() ? 'DESKTOP EFB' : 'EFB SUITE'}
-                </span>
-              </div>
-              <div className="brand-subtitle">
-                MSFS 2024 & X-Plane 12 Flight Deck Briefings
+              <div className="brand-name">BriefingX</div>
+              <div className="brand-ver mono">
+                v{updaterState?.currentVersion || '1.0.1'} · {settings.simTarget}
               </div>
             </div>
           </div>
 
-          {/* SimBrief Import Form */}
-          <form className="simbrief-bar" onSubmit={handleSimbriefImport}>
-            <input
-              id="simbrief-user-input"
-              className="input-field"
-              style={{ width: 195 }}
-              value={simbriefInput}
-              onChange={(e) => setSimbriefInput(e.target.value)}
-              placeholder="SimBrief Username / ID"
-              aria-label="SimBrief Username or Pilot ID"
-            />
+          <button
+            id="theme-toggle-btn"
+            type="button"
+            className="btn btn-icon"
+            onClick={() =>
+              updateSettings({ theme: settings.theme === 'light' ? 'dark' : 'light' })
+            }
+            title={settings.theme === 'light' ? 'Switch to Dark Mode' : 'Switch to Bright Mode'}
+            aria-label="Toggle Dark or Bright Mode"
+          >
+            {settings.theme === 'light' ? <Moon size={16} /> : <Sun size={16} />}
+          </button>
+        </div>
+
+        {/* Active Flight Summary Card */}
+        <div className="sidebar-flight-box">
+          <div className="sidebar-flight-route">
+            <span className="sidebar-route-code">
+              {flight.origin.icao}
+              <ArrowRight size={13} color="var(--text-muted)" />
+              {flight.destination.icao}
+            </span>
+            <span className="pill pill-accent">{flight.callsign}</span>
+          </div>
+          <div className="sidebar-flight-sub">
+            <span>{flight.aircraftIcao}</span>
+            <span className="mono">{flight.cruiseFl}</span>
+            <span>{flight.weights.paxCount} PAX</span>
+          </div>
+          <button
+            id="open-import-btn"
+            type="button"
+            className="btn btn-sm"
+            style={{ width: '100%' }}
+            onClick={() => {
+              setImportOpen(true);
+              setSidebarOpen(false);
+            }}
+          >
+            <DownloadCloud size={14} />
+            Import / Switch Flight
+          </button>
+        </div>
+
+        {/* Phase Switcher (Departure vs Arrival) */}
+        <div style={{ padding: '4px 14px 8px' }}>
+          <div className="segmented" role="tablist" aria-label="Flight Phase">
             <button
-              id="simbrief-import-btn"
-              type="submit"
-              className="btn btn-primary"
-              disabled={isImportingOfp}
-            >
-              <DownloadCloud size={15} />
-              {isImportingOfp ? 'Importing...' : 'Import OFP'}
-            </button>
-            <select
-              id="demo-flight-select"
-              className="select-field"
-              aria-label="Load Demo Flight"
-              value={
-                flight.id === 'demo-eddf-egll'
-                  ? 'EDDF_EGLL'
-                  : flight.id === 'demo-kjfk-klax'
-                  ? 'KJFK_KLAX'
-                  : ''
-              }
-              onChange={(e) => {
-                if (e.target.value === 'EDDF_EGLL' || e.target.value === 'KJFK_KLAX') {
-                  handleLoadDemo(e.target.value);
-                }
-              }}
-            >
-              {!flight.isDemo && <option value="">Live SimBrief OFP</option>}
-              <option value="EDDF_EGLL">Demo: DLH904 EDDF→EGLL (A20N)</option>
-              <option value="KJFK_KLAX">Demo: AAL182 KJFK→KLAX (B738)</option>
-            </select>
-          </form>
-
-          {/* Right Controls: Sim Target, Weather Source, Settings */}
-          <div className="header-controls">
-            <div className="sim-toggle" role="group" aria-label="Target Simulator">
-              <button
-                type="button"
-                className={settings.simTarget === 'MSFS2024' ? 'active' : ''}
-                onClick={() => updateSettings({ simTarget: 'MSFS2024' })}
-              >
-                MSFS 2024
-              </button>
-              <button
-                type="button"
-                className={settings.simTarget === 'XPLANE12' ? 'active' : ''}
-                onClick={() => updateSettings({ simTarget: 'XPLANE12' })}
-              >
-                X-Plane 12
-              </button>
-            </div>
-
-            <select
-              id="global-weather-source"
-              className="select-field"
-              aria-label="Weather and ATIS Source"
-              value={settings.weatherSource}
-              onChange={(e) =>
-                updateSettings({ weatherSource: e.target.value as WeatherSourceId })
-              }
-            >
-              <option value="realworld">WX/ATIS: Real World (NOAA/D-ATIS)</option>
-              <option value="vatsim">WX/ATIS: VATSIM Live</option>
-              <option value="ivao">WX/ATIS: IVAO Live</option>
-              <option value="beyondatc">WX/ATIS: BeyondATC</option>
-              <option value="sayintentions">WX/ATIS: SayIntentions.AI</option>
-              <option value="manual">WX/ATIS: Manual Override</option>
-            </select>
-
-            <button
-              id="open-settings-btn"
+              id="phase-departure-btn"
               type="button"
-              className="btn"
-              onClick={() => setSettingsOpen(true)}
-              title="Settings & API Keys"
+              className={phase === 'departure' ? 'active' : ''}
+              onClick={() => setPhase('departure')}
             >
-              <Settings size={15} />
-              Settings
+              <PlaneTakeoff size={13} />
+              Departure
+            </button>
+            <button
+              id="phase-arrival-btn"
+              type="button"
+              className={phase === 'arrival' ? 'active' : ''}
+              onClick={() => setPhase('arrival')}
+            >
+              <PlaneLanding size={13} />
+              Arrival
             </button>
           </div>
         </div>
 
-        {updaterState &&
-          (updaterState.status === 'available' ||
-            updaterState.status === 'downloading' ||
-            updaterState.status === 'downloaded') && (
-            <div style={{ maxWidth: 1440, margin: '0 auto', padding: '0 24px 12px' }}>
-              <div
-                className={`alert-bar ${
-                  updaterState.status === 'downloaded' ? 'alert-success' : 'alert-info'
-                }`}
-                style={{
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  flexWrap: 'wrap',
-                  gap: 10,
+        {/* Focused Single-Purpose Sections */}
+        <nav className="sidebar-nav">
+          <div className="sidebar-section-label">Briefing Sections</div>
+
+          <button
+            id="nav-overview"
+            type="button"
+            className={`nav-item ${section === 'overview' ? 'active' : ''}`}
+            onClick={() => navigateTo('overview')}
+          >
+            <span className="nav-item-left">
+              <LayoutDashboard size={16} />
+              Overview
+            </span>
+          </button>
+
+          <button
+            id="nav-weather"
+            type="button"
+            className={`nav-item ${section === 'weather' ? 'active' : ''}`}
+            onClick={() => navigateTo('weather')}
+          >
+            <span className="nav-item-left">
+              <CloudRain size={16} />
+              Weather & ATIS
+            </span>
+            <span className="nav-item-pill">{currentMetar.flightCategory}</span>
+          </button>
+
+          <button
+            id="nav-procedures"
+            type="button"
+            className={`nav-item ${section === 'procedures' ? 'active' : ''}`}
+            onClick={() => navigateTo('procedures')}
+          >
+            <span className="nav-item-left">
+              <Compass size={16} />
+              {isDep ? 'SID & Route' : 'STAR & Descent'}
+            </span>
+            <span className="nav-item-pill">{isDep ? flight.sid.ident : flight.star.ident}</span>
+          </button>
+
+          <button
+            id="nav-eop"
+            type="button"
+            className={`nav-item ${section === 'eop' ? 'active' : ''}`}
+            onClick={() => navigateTo('eop')}
+          >
+            <span className="nav-item-left">
+              <ShieldAlert size={16} />
+              {isDep ? 'Engine Out (EOP)' : 'Missed Approach'}
+            </span>
+          </button>
+
+          <button
+            id="nav-weights"
+            type="button"
+            className={`nav-item ${section === 'weights' ? 'active' : ''}`}
+            onClick={() => navigateTo('weights')}
+          >
+            <span className="nav-item-left">
+              <Scale size={16} />
+              Weights & Fuel
+            </span>
+            <span className="nav-item-pill">{flight.weights.paxCount}</span>
+          </button>
+
+          <div className="sidebar-section-label" style={{ marginTop: 8 }}>
+            Audio
+          </div>
+
+          <button
+            id="nav-spoken"
+            type="button"
+            className={`nav-item ${section === 'spoken' ? 'active' : ''}`}
+            onClick={() => navigateTo('spoken')}
+          >
+            <span className="nav-item-left">
+              <Volume2 size={16} />
+              Spoken Briefing
+            </span>
+            <span className="nav-item-pill">TTS</span>
+          </button>
+        </nav>
+
+        {/* Sidebar Footer */}
+        <div className="sidebar-footer">
+          <button
+            id="open-settings-btn"
+            type="button"
+            className="btn"
+            style={{ width: '100%', justifyContent: 'space-between' }}
+            onClick={() => {
+              setSettingsOpen(true);
+              setSidebarOpen(false);
+            }}
+          >
+            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+              <Settings size={15} />
+              Settings & Updates
+            </span>
+            {updaterState?.status === 'downloaded' && (
+              <span className="pill pill-ok">NEW</span>
+            )}
+          </button>
+        </div>
+      </aside>
+
+      {/* Main Content Stage */}
+      <div className="efb-main">
+        <header className="efb-topbar">
+          <div className="topbar-title-area">
+            <button
+              type="button"
+              className="btn btn-icon mobile-menu-btn"
+              onClick={() => setSidebarOpen((o) => !o)}
+              aria-label="Toggle Sidebar"
+            >
+              {sidebarOpen ? <X size={17} /> : <Menu size={17} />}
+            </button>
+            <div>
+              <h1 className="page-title">{pageMeta[section].title}</h1>
+              <div className="page-subtitle">{pageMeta[section].subtitle}</div>
+            </div>
+          </div>
+
+          <div className="topbar-actions">
+            {section !== 'spoken' && (
+              <button
+                type="button"
+                className="btn btn-primary btn-sm"
+                onClick={() => {
+                  setSection('spoken');
+                  handlePlayAll(phase, 0);
                 }}
               >
-                <div style={{ display: 'flex', alignItems: 'center', gap: 9 }}>
+                <Volume2 size={14} />
+                Speak {isDep ? 'Departure' : 'Arrival'}
+              </button>
+            )}
+          </div>
+        </header>
+
+        <main className="efb-stage">
+          {/* Live Auto-Update Banner (only shown when downloading or ready) */}
+          {updaterState &&
+            (updaterState.status === 'available' ||
+              updaterState.status === 'downloading' ||
+              updaterState.status === 'downloaded') && (
+              <div
+                className={`callout ${
+                  updaterState.status === 'downloaded' ? 'callout-ok' : 'callout-info'
+                }`}
+                style={{ alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap' }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                   {updaterState.status === 'downloaded' ? (
-                    <Download size={15} />
+                    <Download size={16} />
                   ) : (
-                    <RefreshCw size={15} className="spin" />
+                    <RefreshCw size={16} className="spin" />
                   )}
                   <span>
                     <strong>
                       {updaterState.status === 'downloaded'
                         ? `BriefingX v${updaterState.availableVersion} ready!`
-                        : `Updating BriefingX to v${updaterState.availableVersion}...`}
+                        : `Updating to v${updaterState.availableVersion}...`}
                     </strong>{' '}
                     {updaterState.message}
                   </span>
@@ -592,245 +758,159 @@ export function App() {
                     onClick={() => triggerQuitAndInstallUpdate()}
                   >
                     <Download size={13} />
-                    Restart & Install Now
+                    Restart & Install
                   </button>
                 )}
               </div>
-            </div>
+            )}
+
+          {section === 'overview' && (
+            <OverviewView
+              phase={phase}
+              flight={flight}
+              depRunway={depRunway}
+              arrRunway={arrRunway}
+              depMetar={depMetar}
+              arrMetar={arrMetar}
+              depAtis={depAtis}
+              arrAtis={arrAtis}
+              eop={depEop}
+              missed={arrMissed}
+              onNavigate={navigateTo}
+              onPlayBriefing={(p) => {
+                setSection('spoken');
+                handlePlayAll(p, 0);
+              }}
+              onOpenImport={() => setImportOpen(true)}
+            />
           )}
 
-        {importError && (
-          <div style={{ maxWidth: 1440, margin: '0 auto', padding: '0 24px 12px' }}>
-            <div className="alert-bar alert-warning">{importError}</div>
-          </div>
-        )}
-      </header>
+          {section === 'weather' && (
+            <WeatherAtisView
+              phase={phase}
+              icao={isDep ? flight.origin.icao : flight.destination.icao}
+              airportName={isDep ? flight.origin.name : flight.destination.name}
+              elevationFt={isDep ? flight.origin.elevationFt : flight.destination.elevationFt}
+              activeRunway={activeRunway}
+              onActiveRunwayChange={isDep ? setDepRunway : setArrRunway}
+              metar={currentMetar}
+              atis={isDep ? depAtis : arrAtis}
+              weatherFeed={isDep ? originFeed : destFeed}
+              tafRaw={
+                isDep
+                  ? originFeed?.taf || flight.origin.tafRaw
+                  : destFeed?.taf || flight.destination.tafRaw
+              }
+              isLoading={isLoadingWx}
+              onRefresh={() => refreshWeatherFeeds(flight)}
+              manualMetar={isDep ? manualDepMetar : manualArrMetar}
+              manualAtis={isDep ? manualDepAtis : manualArrAtis}
+              onManualOverride={(m, a) => {
+                if (isDep) {
+                  setManualDepMetar(m);
+                  setManualDepAtis(a);
+                } else {
+                  setManualArrMetar(m);
+                  setManualArrAtis(a);
+                }
+              }}
+              settings={settings}
+              onSelectSource={(src) => updateSettings({ weatherSource: src })}
+              onOpenSettings={() => setSettingsOpen(true)}
+            />
+          )}
 
-      {/* Flight Strip Summary Bar */}
-      <div className="flight-strip">
-        <div className="flight-strip-inner">
-          <div className="flight-route-hero">
-            <span className="callsign-pill">{flight.callsign}</span>
-            <div className="route-pair">
-              <span>{flight.origin.icao}</span>
-              <span className="route-arrow">
-                <ArrowRight size={17} />
-              </span>
-              <span>{flight.destination.icao}</span>
-            </div>
-            {flight.isDemo && <span className="badge badge-amber">DEMO OFP</span>}
-          </div>
+          {section === 'procedures' && (
+            <ProceduresView
+              phase={phase}
+              flight={flight}
+              activeRunway={activeRunway}
+              arrAtis={arrAtis}
+              missed={arrMissed}
+            />
+          )}
 
-          <div className="flight-meta-grid">
-            <div className="meta-datum">
-              <span className="meta-label">Aircraft</span>
-              <span className="meta-value">
-                {flight.aircraftIcao} · {flight.registration}
-              </span>
-            </div>
-            <div className="meta-datum">
-              <span className="meta-label">Cruise / CI</span>
-              <span className="meta-value">
-                {flight.cruiseFl} · CI {flight.costIndex}
-              </span>
-            </div>
-            <div className="meta-datum">
-              <span className="meta-label">Distance / ETE</span>
-              <span className="meta-value">
-                {flight.routeDistanceNm} NM · {formatMinutes(flight.estTimeEnrouteMin)}
-              </span>
-            </div>
-            <div className="meta-datum">
-              <span className="meta-label">PAX / Block Fuel</span>
-              <span className="meta-value">
-                {flight.weights.paxCount} PAX · {flight.fuel.blockFuel.toLocaleString()}{' '}
-                {flight.fuel.unit}
-              </span>
-            </div>
-            <div className="meta-datum">
-              <span className="meta-label">AIRAC</span>
-              <span className="meta-value">{flight.airac}</span>
-            </div>
-          </div>
-        </div>
+          {section === 'eop' && (
+            <EngineOutView
+              phase={phase}
+              flight={flight}
+              eop={depEop}
+              missed={arrMissed}
+              eoAccelAgl={eoAccelAgl}
+              onEoAccelAglChange={setEoAccelAgl}
+              customEosidNotes={customEosidNotes}
+              onCustomEosidNotesChange={setCustomEosidNotes}
+            />
+          )}
+
+          {section === 'weights' && <WeightsFuelView flight={flight} />}
+
+          {section === 'spoken' && (
+            <SpokenBriefingView
+              phase={phase}
+              onPhaseChange={setPhase}
+              chapters={isDep ? depChapters : arrChapters}
+              settings={settings}
+              onUpdateSettings={updateSettings}
+              browserVoices={browserVoices}
+              ttsStatus={ttsStatus}
+              ttsError={ttsError}
+              activeChapterIndex={activeChapterIdx}
+              activePhasePlaying={activePhasePlaying}
+              lastAudioDownload={lastAudioDownload}
+              onPlayAll={handlePlayAll}
+              onPlaySingleChapter={handlePlaySingleChapter}
+              onTogglePause={() => ttsController.togglePause(ttsCallbacks)}
+              onStop={handleStopTts}
+              onOpenSettings={() => setSettingsOpen(true)}
+            />
+          )}
+        </main>
       </div>
 
-      {/* Primary Workspace Navigation Tabs */}
-      <nav className="nav-tabs-bar" aria-label="Briefing Workspace Navigation">
-        <div className="nav-tabs-inner">
-          <div className="nav-tabs">
-            <button
-              id="tab-departure"
-              type="button"
-              className={`nav-tab ${activeTab === 'departure' ? 'active' : ''}`}
-              onClick={() => setActiveTab('departure')}
-            >
-              <PlaneTakeoff size={16} />
-              Departure Briefing
-            </button>
-            <button
-              id="tab-arrival"
-              type="button"
-              className={`nav-tab ${activeTab === 'arrival' ? 'active' : ''}`}
-              onClick={() => setActiveTab('arrival')}
-            >
-              <PlaneLanding size={16} />
-              Arrival Briefing
-            </button>
-            <button
-              id="tab-spoken"
-              type="button"
-              className={`nav-tab ${activeTab === 'spoken' ? 'active' : ''}`}
-              onClick={() => setActiveTab('spoken')}
-            >
-              <Volume2 size={16} />
-              Spoken Briefing (TTS)
-            </button>
-            <button
-              id="tab-sources"
-              type="button"
-              className={`nav-tab ${activeTab === 'sources' ? 'active' : ''}`}
-              onClick={() => setActiveTab('sources')}
-            >
-              <Radio size={16} />
-              Weather & ATIS Sources
-            </button>
-          </div>
-
-          <div style={{ fontSize: 12, color: 'var(--text-muted)', whiteSpace: 'nowrap' }}>
-            Target: <strong style={{ color: 'var(--text-secondary)' }}>{settings.simTarget}</strong>
-          </div>
-        </div>
-      </nav>
-
-      {/* Main Content */}
-      <main className="main-content">
-        {activeTab === 'departure' && (
-          <DepartureBriefingView
-            flight={flight}
-            activeRunway={depRunway}
-            onActiveRunwayChange={setDepRunway}
-            depMetar={depMetar}
-            depAtis={depAtis}
-            weatherFeed={originFeed}
-            tafRaw={originFeed?.taf || flight.origin.tafRaw}
-            isLoadingWx={isLoadingWx}
-            onRefreshWx={() => refreshWeatherFeeds(flight)}
-            manualMetar={manualDepMetar}
-            manualAtis={manualDepAtis}
-            onManualOverride={(m, a) => {
-              setManualDepMetar(m);
-              setManualDepAtis(a);
-            }}
-            eop={depEop}
-            eoAccelAgl={eoAccelAgl}
-            onEoAccelAglChange={setEoAccelAgl}
-            customEosidNotes={customEosidNotes}
-            onCustomEosidNotesChange={setCustomEosidNotes}
-            onPlayDepartureBriefing={() => {
-              setActiveTab('spoken');
-              handlePlayAll('departure', 0);
-            }}
-          />
-        )}
-
-        {activeTab === 'arrival' && (
-          <ArrivalBriefingView
-            flight={flight}
-            activeRunway={arrRunway}
-            onActiveRunwayChange={setArrRunway}
-            arrMetar={arrMetar}
-            arrAtis={arrAtis}
-            weatherFeed={destFeed}
-            tafRaw={destFeed?.taf || flight.destination.tafRaw}
-            isLoadingWx={isLoadingWx}
-            onRefreshWx={() => refreshWeatherFeeds(flight)}
-            manualMetar={manualArrMetar}
-            manualAtis={manualArrAtis}
-            onManualOverride={(m, a) => {
-              setManualArrMetar(m);
-              setManualArrAtis(a);
-            }}
-            missed={arrMissed}
-            onPlayArrivalBriefing={() => {
-              setActiveTab('spoken');
-              handlePlayAll('arrival', 0);
-            }}
-          />
-        )}
-
-        {activeTab === 'spoken' && (
-          <SpokenBriefingView
-            phase={spokenPhaseTab}
-            onPhaseChange={setSpokenPhaseTab}
-            chapters={spokenPhaseTab === 'departure' ? depChapters : arrChapters}
-            settings={settings}
-            onUpdateSettings={updateSettings}
-            browserVoices={browserVoices}
-            ttsStatus={ttsStatus}
-            ttsError={ttsError}
-            activeChapterIndex={activeChapterIdx}
-            activePhasePlaying={activePhasePlaying}
-            lastAudioDownload={lastAudioDownload}
-            onPlayAll={handlePlayAll}
-            onPlaySingleChapter={handlePlaySingleChapter}
-            onTogglePause={() => ttsController.togglePause(ttsCallbacks)}
-            onStop={handleStopTts}
-            onOpenSettings={() => setSettingsOpen(true)}
-          />
-        )}
-
-        {activeTab === 'sources' && (
-          <SourcesInspectorView
-            settings={settings}
-            onSelectSource={(src) => updateSettings({ weatherSource: src })}
-            originIcao={flight.origin.icao}
-            destIcao={flight.destination.icao}
-            originFeed={originFeed}
-            destFeed={destFeed}
-            isLoadingWx={isLoadingWx}
-            onRefreshAll={() => refreshWeatherFeeds(flight)}
-            onOpenSettings={() => setSettingsOpen(true)}
-          />
-        )}
-      </main>
-
-      {/* Persistent Audio Dock when TTS is active */}
+      {/* Persistent Floating Audio Bar */}
       {ttsStatus !== 'idle' && activePhasePlaying && (
-        <aside className="audio-dock" aria-label="Briefing Audio Player">
-          <div className="audio-dock-inner">
-            <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-              <span className="badge badge-sky">
-                <Volume2 size={12} />
-                {activePhasePlaying === 'departure' ? 'DEP BRIEFING' : 'ARR BRIEFING'}
-              </span>
-              <div style={{ fontSize: 13 }}>
-                <strong>{activeChapterObj?.title || 'Synthesizing audio...'}</strong>
-                <span style={{ color: 'var(--text-muted)', marginLeft: 8 }}>
-                  ({settings.ttsProvider.toUpperCase()} · {ttsStatus.toUpperCase()})
-                </span>
-              </div>
-            </div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-              <button
-                type="button"
-                className="btn btn-sm"
-                onClick={() => ttsController.togglePause(ttsCallbacks)}
-                disabled={ttsStatus === 'loading'}
-              >
-                {ttsStatus === 'paused' ? <Play size={13} /> : <Pause size={13} />}
-                {ttsStatus === 'paused' ? 'Resume' : 'Pause'}
-              </button>
-              <button type="button" className="btn btn-sm btn-danger" onClick={handleStopTts}>
-                <Square size={13} />
-                Stop
-              </button>
-            </div>
+        <aside className="audio-bar" aria-label="Briefing Audio Player">
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+            <span className="pill pill-accent">
+              <Volume2 size={12} />
+              {activePhasePlaying === 'departure' ? 'DEP BRIEFING' : 'ARR BRIEFING'}
+            </span>
+            <span style={{ fontSize: 13.5, fontWeight: 600 }}>
+              {activeChapterObj?.title || 'Synthesizing...'}
+            </span>
+          </div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            <button
+              type="button"
+              className="btn btn-sm"
+              onClick={() => ttsController.togglePause(ttsCallbacks)}
+              disabled={ttsStatus === 'loading'}
+            >
+              {ttsStatus === 'paused' ? <Play size={13} /> : <Pause size={13} />}
+              {ttsStatus === 'paused' ? 'Resume' : 'Pause'}
+            </button>
+            <button type="button" className="btn btn-sm btn-danger" onClick={handleStopTts}>
+              <Square size={13} />
+              Stop
+            </button>
           </div>
         </aside>
       )}
 
-      {/* Settings Modal */}
+      {/* Modals */}
+      <FlightImportModal
+        open={importOpen}
+        onClose={() => setImportOpen(false)}
+        simbriefInput={simbriefInput}
+        onSimbriefInputChange={setSimbriefInput}
+        isImporting={isImportingOfp}
+        importError={importError}
+        onImportSubmit={handleSimbriefImport}
+        activeFlightId={flight.id}
+        onSelectDemo={handleLoadDemo}
+      />
+
       <SettingsModal
         open={settingsOpen}
         onClose={() => setSettingsOpen(false)}

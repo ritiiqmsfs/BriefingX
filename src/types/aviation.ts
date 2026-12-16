@@ -257,6 +257,7 @@ export interface BriefingChapter {
 }
 
 export interface AppSettings {
+  theme: 'light' | 'dark';
   simTarget: SimTarget;
   simbriefUsername: string;
   weatherSource: WeatherSourceId;
