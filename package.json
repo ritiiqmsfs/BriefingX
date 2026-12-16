@@ -3,7 +3,7 @@
   "productName": "BriefingX",
   "description": "Flight Deck Departure & Arrival Briefing Suite for MSFS 2024 and X-Plane 12",
   "private": true,
-  "version": "1.0.2",
+  "version": "1.0.3",
   "type": "module",
   "main": "electron/main.cjs",
   "repository": {
@@ -53,9 +53,8 @@
       "verifyUpdateCodeSignature": false
     },
     "nsis": {
-      "oneClick": false,
+      "oneClick": true,
       "perMachine": false,
-      "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
       "shortcutName": "BriefingX",

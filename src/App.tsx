@@ -631,7 +631,7 @@ export function App() {
 
         {/* Main Content Canvas */}
         <main className="bx-content">
-          {/* Auto-Update Strip (when downloading or ready) */}
+          {/* Auto-Update Strip (silent automatic download & install) */}
           {updaterState &&
             (updaterState.status === 'available' ||
               updaterState.status === 'downloading' ||
@@ -651,8 +651,8 @@ export function App() {
                   <span>
                     <strong>
                       {updaterState.status === 'downloaded'
-                        ? `BriefingX v${updaterState.availableVersion} ready`
-                        : `Downloading v${updaterState.availableVersion}`}
+                        ? `Installing BriefingX v${updaterState.availableVersion}...`
+                        : `Auto-Updating to v${updaterState.availableVersion}`}
                     </strong>{' '}
                     — {updaterState.message}
                   </span>
@@ -663,7 +663,7 @@ export function App() {
                     className="btn btn-sm btn-accent"
                     onClick={() => triggerQuitAndInstallUpdate()}
                   >
-                    Restart & Install
+                    Restart Now
                   </button>
                 )}
               </div>
@@ -693,6 +693,7 @@ export function App() {
           {section === 'weather' && (
             <WeatherAtisView
               phase={phase}
+              flight={flight}
               icao={isDep ? flight.origin.icao : flight.destination.icao}
               airportName={isDep ? flight.origin.name : flight.destination.name}
               elevationFt={isDep ? flight.origin.elevationFt : flight.destination.elevationFt}

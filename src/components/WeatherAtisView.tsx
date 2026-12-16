@@ -4,14 +4,17 @@ import type {
   AppSettings,
   DecodedAtis,
   DecodedMetar,
+  FlightPlan,
   WeatherAtisResult,
   WeatherSourceId,
 } from '../types/aviation';
 import { fetchWeatherAndAtis } from '../engine/apiClient';
 import { decodeMetar } from '../engine/metarDecoder';
+import { RunwayBriefingGraphic } from './RunwayBriefingGraphic';
 
 interface WeatherAtisViewProps {
   phase: 'departure' | 'arrival';
+  flight: FlightPlan;
   icao: string;
   airportName: string;
   elevationFt: number;
@@ -83,104 +86,9 @@ function flightCatTag(cat: DecodedMetar['flightCategory']): string {
   }
 }
 
-function RunwayWindDiagram({ runway, metar }: { runway: string; metar: DecodedMetar }) {
-  const rwyHeading = metar.windComponents?.runwayHeading ?? 0;
-  const windDeg = typeof metar.windDirDeg === 'number' ? metar.windDirDeg : null;
-  const hasWind = windDeg !== null && (metar.windSpeedKt ?? 0) > 0;
-
-  return (
-    <div style={{ display: 'flex', alignItems: 'center', gap: 22, flexWrap: 'wrap' }}>
-      <svg
-        width="136"
-        height="136"
-        viewBox="0 0 140 140"
-        role="img"
-        aria-label={`Runway ${runway} wind vector`}
-        style={{ flexShrink: 0 }}
-      >
-        <circle
-          cx="70"
-          cy="70"
-          r="60"
-          fill="var(--bg-inset)"
-          stroke="var(--line-strong)"
-          strokeWidth="1.2"
-        />
-        <circle
-          cx="70"
-          cy="70"
-          r="42"
-          fill="none"
-          stroke="var(--line)"
-          strokeDasharray="2 4"
-        />
-        <text x="70" y="21" textAnchor="middle" fontSize="9.5" fontFamily="var(--font-mono)" fontWeight="700" fill="var(--text-3)">
-          360
-        </text>
-        <text x="70" y="126" textAnchor="middle" fontSize="9.5" fontFamily="var(--font-mono)" fill="var(--text-3)">
-          180
-        </text>
-        <text x="122" y="73" textAnchor="middle" fontSize="9.5" fontFamily="var(--font-mono)" fill="var(--text-3)">
-          090
-        </text>
-        <text x="18" y="73" textAnchor="middle" fontSize="9.5" fontFamily="var(--font-mono)" fill="var(--text-3)">
-          270
-        </text>
-
-        <g transform={`rotate(${rwyHeading} 70 70)`}>
-          <rect x="64" y="32" width="12" height="76" rx="1.5" fill="var(--text)" opacity="0.85" />
-          <line x1="70" y1="38" x2="70" y2="102" stroke="var(--bg-panel)" strokeWidth="1.2" strokeDasharray="4 4" />
-          <polygon points="70,23 65,31 75,31" fill="var(--accent)" />
-        </g>
-
-        {hasWind && (
-          <g transform={`rotate(${windDeg} 70 70)`}>
-            <line x1="70" y1="14" x2="70" y2="46" stroke="var(--warn)" strokeWidth="2.6" />
-            <polygon points="70,53 64,43 76,43" fill="var(--warn)" />
-          </g>
-        )}
-      </svg>
-
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 10, minWidth: 0, flex: 1 }}>
-        <div>
-          <div className="k-label">Surface Wind · RWY {runway || '--'}</div>
-          <div className="k-value" style={{ fontSize: 20, marginTop: 2 }}>
-            {metar.windSummary}
-          </div>
-        </div>
-        {metar.windComponents ? (
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
-            <span
-              className={`tag ${
-                metar.windComponents.headwindKt < -5 ? 'tag-danger' : 'tag-ok'
-              }`}
-            >
-              {metar.windComponents.headwindKt >= 0
-                ? `HW ${metar.windComponents.headwindKt} KT`
-                : `TW ${Math.abs(metar.windComponents.headwindKt)} KT`}
-            </span>
-            <span
-              className={`tag ${
-                metar.windComponents.crosswindKt >= 15
-                  ? 'tag-danger'
-                  : metar.windComponents.crosswindKt >= 10
-                  ? 'tag-warn'
-                  : 'tag-muted'
-              }`}
-            >
-              {metar.windComponents.crosswindSide} XW {metar.windComponents.crosswindKt} KT
-            </span>
-          </div>
-        ) : (
-          <div className="k-note">Enter active runway to compute wind components.</div>
-        )}
-      </div>
-    </div>
-  );
-}
-
 export function WeatherAtisView({
   phase,
+  flight,
   icao,
   airportName,
   elevationFt,
@@ -305,12 +213,16 @@ export function WeatherAtisView({
             </div>
           )}
 
-          {/* Wind Diagram + 4-Cell Flat Telemetry Band */}
-          <section className="panel">
-            <div className="panel-pad" style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
-              <RunwayWindDiagram runway={activeRunway} metar={metar} />
-            </div>
-            <div className="split-4" style={{ border: 'none', borderTop: '1px solid var(--line)', borderRadius: 0 }}>
+          {/* Graphical Runway Briefing with Margins & True Meteorological Windbarb */}
+          <RunwayBriefingGraphic
+            phase={phase}
+            flight={flight}
+            activeRunway={activeRunway}
+            metar={metar}
+          />
+
+          {/* 4-Cell Flat Weather Telemetry Band */}
+          <div className="split-4">
               <div className="grid-cell">
                 <span className="k-label">Visibility & WX</span>
                 <span className="k-value" style={{ fontSize: 16 }}>
@@ -356,7 +268,6 @@ export function WeatherAtisView({
                 </span>
               </div>
             </div>
-          </section>
 
           {metar.highlights.map((h, i) => (
             <div

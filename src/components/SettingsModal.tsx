@@ -236,8 +236,8 @@ export function SettingsModal({
           <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                <span className="panel-bar-title">Auto-Updates</span>
-                <span className="tag tag-muted">v{updaterState?.currentVersion || '1.0.2'}</span>
+                <span className="panel-bar-title">Silent Auto-Updates</span>
+                <span className="tag tag-muted">v{updaterState?.currentVersion || '1.0.3'}</span>
               </div>
               {updaterState?.status === 'downloaded' ? (
                 <button type="button" className="btn btn-sm btn-accent" onClick={onInstallUpdate}>
@@ -259,14 +259,14 @@ export function SettingsModal({
                     size={13}
                     className={updaterState?.status === 'checking' ? 'spin' : ''}
                   />
-                  {updaterState?.status === 'checking' ? 'Checking...' : 'Check for Updates'}
+                  {updaterState?.status === 'checking' ? 'Checking...' : 'Check Now'}
                 </button>
               )}
             </div>
 
             <div className="raw-block" style={{ fontFamily: 'var(--font-sans)', fontSize: 13 }}>
               {updaterState?.message ||
-                'Checks GitHub Releases automatically on launch and every 4 hours.'}
+                'Checks GitHub Releases immediately on startup, downloads in the background, and installs silently without prompts.'}
               {updaterState?.status === 'downloading' && (
                 <div className="bar-track" style={{ marginTop: 8 }}>
                   <div

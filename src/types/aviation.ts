@@ -18,6 +18,9 @@ export interface AirportInfo {
   name: string;
   elevationFt: number;
   plannedRunway: string;
+  runwayLengthFt: number;
+  posLat: number;
+  posLon: number;
   transitionAltFt: number;
   transitionLevel: string;
   metarRaw: string;
@@ -30,10 +33,14 @@ export interface ProcedureFix {
   stage: string;
   viaAirway: string;
   altitudeFt: number;
+  altRestriction?: string; // e.g. '5000A', 'FL070', '12000B', 'AT 10000'
   speedKt: number;
+  speedRestriction?: string; // e.g. 'MAX 220KT', '250KT'
   distanceNm: number;
   trackTrue: number;
   moraFt: number;
+  posLat: number;
+  posLon: number;
   isSidStar: boolean;
 }
 
