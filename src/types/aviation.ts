@@ -287,7 +287,15 @@ export interface UpdaterState {
   bytesPerSecond: number;
   transferredBytes: number;
   totalBytes: number;
+  restartCountdownSec?: number | null;
   message: string;
   checkedAt: string | null;
+}
+
+export interface PendingChangelog {
+  version: string;
+  previousVersion?: string;
+  releaseNotes?: string;
+  updatedAt?: string;
 }
 

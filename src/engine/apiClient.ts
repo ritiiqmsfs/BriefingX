@@ -1,5 +1,6 @@
 import type {
   AtisBroadcast,
+  PendingChangelog,
   SimBridgeStatus,
   UpdaterState,
   WeatherAtisResult,
@@ -21,6 +22,7 @@ interface ElectronBridge {
   getUpdaterState: () => Promise<UpdaterState>;
   checkForUpdates: () => Promise<UpdaterState>;
   quitAndInstallUpdate: () => Promise<boolean>;
+  consumePendingChangelog: () => Promise<PendingChangelog | null>;
   onUpdaterEvent: (callback: (state: UpdaterState) => void) => () => void;
 }
 
@@ -363,6 +365,11 @@ export async function triggerCheckForUpdates(): Promise<UpdaterState | null> {
 export async function triggerQuitAndInstallUpdate(): Promise<boolean> {
   if (!window.briefingX?.quitAndInstallUpdate) return false;
   return window.briefingX.quitAndInstallUpdate();
+}
+
+export async function consumePendingChangelog(): Promise<PendingChangelog | null> {
+  if (!window.briefingX?.consumePendingChangelog) return null;
+  return window.briefingX.consumePendingChangelog();
 }
 
 export function subscribeUpdaterEvents(callback: (state: UpdaterState) => void): () => void {

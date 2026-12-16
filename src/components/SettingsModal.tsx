@@ -1,4 +1,5 @@
-import { Download, Moon, RefreshCw, Sun, X } from 'lucide-react';
+import { Download, FileText, Moon, RefreshCw, Sun, X } from 'lucide-react';
+import { APP_VERSION } from '../data/changelog';
 import type { AppSettings, SimBridgeStatus, UpdaterState } from '../types/aviation';
 
 interface SettingsModalProps {
@@ -10,6 +11,7 @@ interface SettingsModalProps {
   updaterState: UpdaterState | null;
   onCheckUpdates: () => void;
   onInstallUpdate: () => void;
+  onOpenChangelog: () => void;
 }
 
 export function SettingsModal({
@@ -21,6 +23,7 @@ export function SettingsModal({
   updaterState,
   onCheckUpdates,
   onInstallUpdate,
+  onOpenChangelog,
 }: SettingsModalProps) {
   if (!open) return null;
 
@@ -161,39 +164,53 @@ export function SettingsModal({
 
           {/* Auto-Updater */}
           <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                 <span className="panel-bar-title">Silent Auto-Updates</span>
-                <span className="tag tag-muted">v{updaterState?.currentVersion || '1.0.4'}</span>
+                <span className="tag tag-muted">v{updaterState?.currentVersion || APP_VERSION}</span>
               </div>
-              {updaterState?.status === 'downloaded' ? (
-                <button type="button" className="btn btn-sm btn-accent" onClick={onInstallUpdate}>
-                  <Download size={13} />
-                  Restart & Install v{updaterState.availableVersion}
-                </button>
-              ) : (
+              <div style={{ display: 'flex', gap: 6 }}>
                 <button
+                  id="settings-open-changelog-btn"
                   type="button"
                   className="btn btn-sm"
-                  onClick={onCheckUpdates}
-                  disabled={
-                    !updaterState ||
-                    updaterState.status === 'checking' ||
-                    updaterState.status === 'downloading'
-                  }
+                  onClick={() => {
+                    onClose();
+                    onOpenChangelog();
+                  }}
                 >
-                  <RefreshCw
-                    size={13}
-                    className={updaterState?.status === 'checking' ? 'spin' : ''}
-                  />
-                  {updaterState?.status === 'checking' ? 'Checking...' : 'Check Now'}
+                  <FileText size={13} />
+                  Changelog
                 </button>
-              )}
+                {updaterState?.status === 'downloaded' ? (
+                  <button type="button" className="btn btn-sm btn-accent" onClick={onInstallUpdate}>
+                    <Download size={13} />
+                    Restart Now (v{updaterState.availableVersion})
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    onClick={onCheckUpdates}
+                    disabled={
+                      !updaterState ||
+                      updaterState.status === 'checking' ||
+                      updaterState.status === 'downloading'
+                    }
+                  >
+                    <RefreshCw
+                      size={13}
+                      className={updaterState?.status === 'checking' ? 'spin' : ''}
+                    />
+                    {updaterState?.status === 'checking' ? 'Checking...' : 'Check Now'}
+                  </button>
+                )}
+              </div>
             </div>
 
             <div className="info-box">
               {updaterState?.message ||
-                'Checks GitHub Releases immediately on startup, downloads in the background, and installs silently without prompts.'}
+                'Checks GitHub Releases immediately on startup, downloads in the background, shows a 5-second restart countdown, and displays the Changelog after relaunch.'}
               {updaterState?.status === 'downloading' && (
                 <div className="bar-track" style={{ marginTop: 8 }}>
                   <div

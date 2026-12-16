@@ -1,0 +1,86 @@
+export interface ChangelogEntry {
+  version: string;
+  date: string;
+  title: string;
+  changes: {
+    tag: 'NEW' | 'IMPROVED' | 'FIXED';
+    text: string;
+  }[];
+}
+
+export const APP_VERSION = '1.0.5';
+
+export const APP_CHANGELOG: ChangelogEntry[] = [
+  {
+    version: '1.0.5',
+    date: '2026-12-16',
+    title: 'Dense SID/STAR Chart Engine, 5s Update Countdown & Changelog',
+    changes: [
+      {
+        tag: 'NEW',
+        text: 'Collision-free 2D SID/STAR chart layout engine that automatically fans waypoint callouts into empty space — zero overlapping boxes even on dense trombone STARs (e.g. EDDF EMPA6B).',
+      },
+      {
+        tag: 'NEW',
+        text: 'Interactive scale-invariant Zoom (+ / − / mouse wheel) and Drag-to-Pan on SID/STAR maps, plus a synchronized Vertical Climb & Descent Profile ribbon across all waypoints.',
+      },
+      {
+        tag: 'NEW',
+        text: '5-second visible countdown timer before silent auto-updates restart BriefingX, followed by this automatic What\'s New Changelog dialog on relaunch.',
+      },
+      {
+        tag: 'FIXED',
+        text: 'Normalized SimBrief Transition Level formatting (e.g. 06000 → FL060) and cleaned up planned vs. constrained crossing altitude badges.',
+      },
+    ],
+  },
+  {
+    version: '1.0.4',
+    date: '2026-12-16',
+    title: 'Unified Typography, Auto-Fetch SimBrief & Streamlined Sources',
+    changes: [
+      {
+        tag: 'IMPROVED',
+        text: 'Unified UI typography on Inter across all menus, headers, KPIs, and controls — reserving JetBrains Mono strictly for raw METAR/ATIS blocks, Loadmaster paper, MCDU, and vector charts.',
+      },
+      {
+        tag: 'NEW',
+        text: 'Automatic SimBrief OFP fetch immediately on app startup using your saved Username or Pilot ID.',
+      },
+      {
+        tag: 'IMPROVED',
+        text: 'Streamlined weather & ATIS networks to Real World (NOAA / D-ATIS), VATSIM, IVAO, and SayIntentions.AI; removed demo flights and Voice Briefing.',
+      },
+    ],
+  },
+  {
+    version: '1.0.3',
+    date: '2026-12-16',
+    title: 'Loadmaster Paper & MCDU Loadsheet, Runway Windbarb & Silent Updates',
+    changes: [
+      {
+        tag: 'NEW',
+        text: 'Switchable Loadmaster ACARS Thermal Paper Loadsheet (with CG/MAC Trim Envelope) and Cockpit MCDU Display (INIT B & AOC LOAD).',
+      },
+      {
+        tag: 'NEW',
+        text: 'Graphical Runway Briefing with takeoff/landing safety margins, DRY/WET/CONTAM surface selector, and true ICAO/WMO meteorological windbarb.',
+      },
+      {
+        tag: 'NEW',
+        text: 'Silent zero-click startup auto-updates using per-user oneClick NSIS installation.',
+      },
+    ],
+  },
+  {
+    version: '1.0.2',
+    date: '2026-12-16',
+    title: 'Aerospace Flight Deck UI Redesign (Dark & Bright Modes)',
+    changes: [
+      {
+        tag: 'IMPROVED',
+        text: 'Complete desktop architecture redesign with 68px Icon Rail, single-row Top Bar, 4px aerospace geometry, and Dark / Bright Mode toggle.',
+      },
+    ],
+  },
+];

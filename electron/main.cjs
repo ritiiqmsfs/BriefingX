@@ -10,6 +10,7 @@ const {
   checkForUpdates,
   quitAndInstallUpdate,
   getUpdaterState,
+  consumePendingChangelog,
 } = require('./updater.cjs');
 
 const isDev = !app.isPackaged;
@@ -65,10 +66,11 @@ ipcMain.handle('briefingx:fetchWeatherAtis', async (_event, params) => fetchWeat
 ipcMain.handle('briefingx:getSimBridgeStatus', async () => getSimBridgeStatus());
 ipcMain.handle('briefingx:probeXPlane', async () => probeXPlaneBeacon());
 
-// Auto-Updater IPC handlers
+// Auto-Updater & Changelog IPC handlers
 ipcMain.handle('briefingx:getUpdaterState', async () => getUpdaterState());
 ipcMain.handle('briefingx:checkForUpdates', async () => checkForUpdates());
 ipcMain.handle('briefingx:quitAndInstallUpdate', async () => quitAndInstallUpdate());
+ipcMain.handle('briefingx:consumePendingChangelog', async () => consumePendingChangelog());
 
 app.whenReady().then(() => {
   createWindow();

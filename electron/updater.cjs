@@ -1,10 +1,14 @@
 // Silent Automatic Updater for BriefingX (electron-updater + GitHub Releases)
-// Checks immediately on startup, downloads in background, and silently installs + relaunches without user prompts.
+// Checks immediately on startup, downloads in background, shows a 5-second restart countdown,
+// stores pending changelog metadata, and silently installs + relaunches without user prompts.
 
+const fs = require('node:fs');
+const path = require('node:path');
 const { app } = require('electron');
 const { autoUpdater } = require('electron-updater');
 
 const CHECK_INTERVAL_MS = 4 * 60 * 60 * 1000;
+const RESTART_COUNTDOWN_SECONDS = 5;
 
 let currentState = {
   status: 'idle', // 'idle' | 'dev-mode' | 'checking' | 'available' | 'downloading' | 'downloaded' | 'not-available' | 'error'
@@ -15,13 +19,46 @@ let currentState = {
   bytesPerSecond: 0,
   transferredBytes: 0,
   totalBytes: 0,
+  restartCountdownSec: null,
   message: '',
   checkedAt: null,
 };
 
 let periodicTimer = null;
+let countdownTimer = null;
 let silentInstallScheduled = false;
 let broadcastFn = () => {};
+
+function getPendingChangelogPath() {
+  return path.join(app.getPath('userData'), 'pending-changelog.json');
+}
+
+function writePendingChangelog(version, releaseNotes) {
+  try {
+    const payload = {
+      version: version || '',
+      previousVersion: app.getVersion(),
+      releaseNotes: releaseNotes || '',
+      updatedAt: new Date().toISOString(),
+    };
+    fs.writeFileSync(getPendingChangelogPath(), JSON.stringify(payload, null, 2), 'utf8');
+  } catch {
+    // Non-fatal
+  }
+}
+
+function consumePendingChangelog() {
+  try {
+    const filePath = getPendingChangelogPath();
+    if (!fs.existsSync(filePath)) return null;
+    const raw = fs.readFileSync(filePath, 'utf8');
+    fs.unlinkSync(filePath);
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === 'object' ? parsed : null;
+  } catch {
+    return null;
+  }
+}
 
 function setState(patch) {
   currentState = { ...currentState, ...patch };
@@ -41,6 +78,24 @@ function normalizeReleaseNotes(notes) {
   return '';
 }
 
+function performSilentInstall() {
+  if (countdownTimer) {
+    clearInterval(countdownTimer);
+    countdownTimer = null;
+  }
+  try {
+    // isSilent = true (/S NSIS silent install), isForceRunAfter = true (relaunch immediately)
+    autoUpdater.quitAndInstall(true, true);
+  } catch (err) {
+    silentInstallScheduled = false;
+    setState({
+      status: 'error',
+      restartCountdownSec: null,
+      message: `Auto-install failed: ${err?.message || String(err)}`,
+    });
+  }
+}
+
 function initAutoUpdater(sendToRenderer) {
   broadcastFn = typeof sendToRenderer === 'function' ? sendToRenderer : () => {};
 
@@ -48,7 +103,8 @@ function initAutoUpdater(sendToRenderer) {
     setState({
       status: 'dev-mode',
       currentVersion: app.getVersion(),
-      message: 'Development mode. Packaged BriefingX silently checks, downloads & installs updates on startup.',
+      message:
+        'Development mode. Packaged BriefingX silently checks, downloads, counts down 5s, and restarts automatically.',
     });
     return;
   }
@@ -60,6 +116,7 @@ function initAutoUpdater(sendToRenderer) {
   autoUpdater.on('checking-for-update', () => {
     setState({
       status: 'checking',
+      restartCountdownSec: null,
       message: 'Checking for updates...',
       checkedAt: new Date().toISOString(),
     });
@@ -71,6 +128,7 @@ function initAutoUpdater(sendToRenderer) {
       availableVersion: info?.version || null,
       releaseNotes: normalizeReleaseNotes(info?.releaseNotes),
       progressPercent: 0,
+      restartCountdownSec: null,
       message: `Update v${info?.version || 'new'} detected — downloading automatically...`,
       checkedAt: new Date().toISOString(),
     });
@@ -81,6 +139,7 @@ function initAutoUpdater(sendToRenderer) {
       status: 'not-available',
       availableVersion: info?.version || app.getVersion(),
       progressPercent: 0,
+      restartCountdownSec: null,
       message: `BriefingX v${app.getVersion()} is up to date.`,
       checkedAt: new Date().toISOString(),
     });
@@ -94,41 +153,54 @@ function initAutoUpdater(sendToRenderer) {
       bytesPerSecond: Math.round(progress?.bytesPerSecond || 0),
       transferredBytes: Math.round(progress?.transferred || 0),
       totalBytes: Math.round(progress?.total || 0),
-      message: `Downloading v${currentState.availableVersion || ''} (${pct}%) — will install silently...`,
+      restartCountdownSec: null,
+      message: `Downloading v${currentState.availableVersion || ''} (${pct}%) — will install automatically...`,
     });
   });
 
   autoUpdater.on('update-downloaded', (info) => {
     const ver = info?.version || currentState.availableVersion || '';
+    const notes = normalizeReleaseNotes(info?.releaseNotes) || currentState.releaseNotes;
+
+    // Persist pending changelog so the newly restarted app immediately shows what changed
+    writePendingChangelog(ver, notes);
+
+    let remaining = RESTART_COUNTDOWN_SECONDS;
     setState({
       status: 'downloaded',
       availableVersion: ver,
-      releaseNotes: normalizeReleaseNotes(info?.releaseNotes) || currentState.releaseNotes,
+      releaseNotes: notes,
       progressPercent: 100,
-      message: `Update v${ver} ready — installing silently and restarting BriefingX...`,
+      restartCountdownSec: remaining,
+      message: `Update v${ver} ready — restarting automatically in ${remaining}s to install...`,
     });
 
-    // Silent zero-click installation + automatic relaunch
+    // 5-second visible countdown before silent install + automatic relaunch
     if (!silentInstallScheduled) {
       silentInstallScheduled = true;
-      setTimeout(() => {
-        try {
-          // isSilent = true (/S NSIS silent install), isForceRunAfter = true (relaunch immediately)
-          autoUpdater.quitAndInstall(true, true);
-        } catch (err) {
-          silentInstallScheduled = false;
+      if (countdownTimer) clearInterval(countdownTimer);
+      countdownTimer = setInterval(() => {
+        remaining -= 1;
+        if (remaining > 0) {
           setState({
-            status: 'error',
-            message: `Auto-install failed: ${err?.message || String(err)}`,
+            restartCountdownSec: remaining,
+            message: `Update v${ver} ready — restarting automatically in ${remaining}s to install...`,
           });
+        } else {
+          setState({
+            restartCountdownSec: 0,
+            message: `Installing BriefingX v${ver} and restarting...`,
+          });
+          performSilentInstall();
         }
-      }, 1500);
+      }, 1000);
     }
   });
 
   autoUpdater.on('error', (err) => {
     setState({
       status: 'error',
+      restartCountdownSec: null,
       message: `Update check error: ${err?.message || String(err)}`,
       checkedAt: new Date().toISOString(),
     });
@@ -169,7 +241,8 @@ async function checkForUpdates() {
 
 function quitAndInstallUpdate() {
   if (!app.isPackaged) return false;
-  autoUpdater.quitAndInstall(true, true);
+  writePendingChangelog(currentState.availableVersion, currentState.releaseNotes);
+  performSilentInstall();
   return true;
 }
 
@@ -182,4 +255,5 @@ module.exports = {
   checkForUpdates,
   quitAndInstallUpdate,
   getUpdaterState,
+  consumePendingChangelog,
 };

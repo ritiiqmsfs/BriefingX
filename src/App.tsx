@@ -17,12 +17,14 @@ import type {
   AppSettings,
   AtisBroadcast,
   FlightPlan,
+  PendingChangelog,
   SimBridgeStatus,
   UpdaterState,
   WeatherAtisResult,
   WeatherSourceId,
 } from './types/aviation';
 import {
+  consumePendingChangelog,
   fetchSimBridgeStatus,
   fetchSimbriefRaw,
   fetchWeatherAndAtis,
@@ -35,6 +37,8 @@ import { decodeAtis } from './engine/atisDecoder';
 import { buildArrivalMissedApproach, buildDepartureEop } from './engine/eopEngine';
 import { decodeMetar } from './engine/metarDecoder';
 import { parseSimbriefOfp } from './engine/simbriefParser';
+import { APP_VERSION } from './data/changelog';
+import { ChangelogModal } from './components/ChangelogModal';
 import { EngineOutView } from './components/EngineOutView';
 import { FlightImportModal } from './components/FlightImportModal';
 import { OverviewView, type NavSection } from './components/OverviewView';
@@ -44,6 +48,7 @@ import { WeatherAtisView } from './components/WeatherAtisView';
 import { WeightsFuelView } from './components/WeightsFuelView';
 
 const STORAGE_KEY = 'briefingx_settings_v4';
+const LAST_SEEN_VERSION_KEY = 'briefingx_last_seen_version';
 const VALID_SOURCES: WeatherSourceId[] = ['realworld', 'vatsim', 'ivao', 'sayintentions'];
 
 const DEFAULT_SETTINGS: AppSettings = {
@@ -139,9 +144,12 @@ export function App() {
   const [destFeed, setDestFeed] = useState<WeatherAtisResult | null>(null);
   const [isLoadingWx, setIsLoadingWx] = useState(false);
 
-  // Simulator bridge & auto-updater
+  // Simulator bridge, auto-updater & post-update changelog
   const [simBridge, setSimBridge] = useState<SimBridgeStatus | null>(null);
   const [updaterState, setUpdaterState] = useState<UpdaterState | null>(null);
+  const [changelogOpen, setChangelogOpen] = useState(false);
+  const [changelogJustUpdated, setChangelogJustUpdated] = useState(false);
+  const [pendingChangelog, setPendingChangelog] = useState<PendingChangelog | null>(null);
 
   const startupFetchedRef = useRef(false);
 
@@ -165,6 +173,38 @@ export function App() {
     fetchSimBridgeStatus().then(setSimBridge);
     getUpdaterState().then(setUpdaterState);
     const unsubUpdater = subscribeUpdaterEvents(setUpdaterState);
+
+    // Check if the app just restarted after an update and show the Changelog automatically
+    consumePendingChangelog().then((pending) => {
+      try {
+        const lastSeen = localStorage.getItem(LAST_SEEN_VERSION_KEY);
+        const hadPriorInstall = Boolean(
+          localStorage.getItem('briefingx_settings_v4') ||
+            localStorage.getItem('briefingx_settings_v3') ||
+            localStorage.getItem('briefingx_settings_v2') ||
+            localStorage.getItem('briefingx_settings_v1')
+        );
+
+        if (pending) {
+          setPendingChangelog(pending);
+          setChangelogJustUpdated(true);
+          setChangelogOpen(true);
+          localStorage.setItem(LAST_SEEN_VERSION_KEY, APP_VERSION);
+        } else if (lastSeen !== APP_VERSION && (lastSeen !== null || hadPriorInstall)) {
+          setPendingChangelog({
+            version: APP_VERSION,
+            previousVersion: lastSeen || undefined,
+          });
+          setChangelogJustUpdated(true);
+          setChangelogOpen(true);
+          localStorage.setItem(LAST_SEEN_VERSION_KEY, APP_VERSION);
+        } else if (!lastSeen) {
+          localStorage.setItem(LAST_SEEN_VERSION_KEY, APP_VERSION);
+        }
+      } catch {
+        // Ignore storage errors
+      }
+    });
 
     return () => {
       unsubUpdater();
@@ -501,39 +541,30 @@ export function App() {
 
         {/* Main Content Canvas */}
         <main className="bx-content">
-          {/* Auto-Update Strip */}
+          {/* Auto-Update Strip (downloading progress) */}
           {updaterState &&
-            (updaterState.status === 'available' ||
-              updaterState.status === 'downloading' ||
-              updaterState.status === 'downloaded') && (
-              <div
-                className={`notice ${updaterState.status === 'downloaded' ? 'notice-ok' : ''}`}
-                style={{ alignItems: 'center' }}
-              >
-                <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                  {updaterState.status === 'downloaded' ? (
-                    <Download size={16} color="var(--ok)" />
-                  ) : (
-                    <RefreshCw size={16} color="var(--accent)" className="spin" />
-                  )}
-                  <span>
-                    <strong>
-                      {updaterState.status === 'downloaded'
-                        ? `Installing BriefingX v${updaterState.availableVersion}...`
-                        : `Auto-Updating to v${updaterState.availableVersion}`}
-                    </strong>{' '}
-                    — {updaterState.message}
-                  </span>
+            (updaterState.status === 'available' || updaterState.status === 'downloading') && (
+              <div className="notice" style={{ alignItems: 'center' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 10, flex: 1 }}>
+                  <RefreshCw size={16} color="var(--accent)" className="spin" />
+                  <div style={{ flex: 1 }}>
+                    <div>
+                      <strong>Auto-Updating to v{updaterState.availableVersion}</strong> —{' '}
+                      {updaterState.message}
+                    </div>
+                    {updaterState.status === 'downloading' && (
+                      <div className="bar-track" style={{ marginTop: 6, maxWidth: 360 }}>
+                        <div
+                          className="bar-fill"
+                          style={{
+                            width: `${updaterState.progressPercent}%`,
+                            background: 'var(--accent)',
+                          }}
+                        />
+                      </div>
+                    )}
+                  </div>
                 </div>
-                {updaterState.status === 'downloaded' && (
-                  <button
-                    type="button"
-                    className="btn btn-sm btn-accent"
-                    onClick={() => triggerQuitAndInstallUpdate()}
-                  >
-                    Restart Now
-                  </button>
-                )}
               </div>
             )}
 
@@ -714,7 +745,94 @@ export function App() {
         onInstallUpdate={() => {
           triggerQuitAndInstallUpdate();
         }}
+        onOpenChangelog={() => {
+          setChangelogJustUpdated(false);
+          setChangelogOpen(true);
+        }}
       />
+
+      <ChangelogModal
+        open={changelogOpen}
+        onClose={() => setChangelogOpen(false)}
+        justUpdated={changelogJustUpdated}
+        pendingInfo={pendingChangelog}
+      />
+
+      {/* Visible 5-Second Restart Countdown Dialog before Silent Auto-Update Install */}
+      {updaterState?.status === 'downloaded' && (
+        <div
+          className="modal-scrim"
+          role="alertdialog"
+          aria-modal="true"
+          aria-label="BriefingX Update Restart Countdown"
+        >
+          <div className="modal-window" style={{ maxWidth: 460 }}>
+            <div className="modal-head">
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                <Download size={17} color="var(--ok)" />
+                <h2 className="panel-bar-title" style={{ fontSize: 15 }}>
+                  Update Ready — v{updaterState.availableVersion}
+                </h2>
+              </div>
+              <span className="tag tag-ok">
+                {updaterState.restartCountdownSec !== null &&
+                updaterState.restartCountdownSec !== undefined &&
+                updaterState.restartCountdownSec > 0
+                  ? `RESTARTING IN ${updaterState.restartCountdownSec}S`
+                  : 'INSTALLING...'}
+              </span>
+            </div>
+
+            <div className="modal-body" style={{ gap: 16 }}>
+              <div style={{ fontSize: 13.5, color: 'var(--text)', lineHeight: 1.55 }}>
+                BriefingX <strong>v{updaterState.availableVersion}</strong> has been downloaded and
+                will install silently and restart automatically{' '}
+                {updaterState.restartCountdownSec !== null &&
+                updaterState.restartCountdownSec !== undefined &&
+                updaterState.restartCountdownSec > 0 ? (
+                  <>
+                    in <strong>{updaterState.restartCountdownSec} seconds</strong>.
+                  </>
+                ) : (
+                  <>now.</>
+                )}
+              </div>
+
+              <div className="bar-track" style={{ height: 8 }}>
+                <div
+                  className="bar-fill"
+                  style={{
+                    width: `${Math.min(
+                      100,
+                      Math.max(
+                        0,
+                        ((5 - (updaterState.restartCountdownSec ?? 0)) / 5) * 100
+                      )
+                    )}%`,
+                    background: 'var(--ok)',
+                    transition: 'width 0.9s linear',
+                  }}
+                />
+              </div>
+
+              <div style={{ fontSize: 12.5, color: 'var(--text-2)' }}>
+                The full Changelog will open automatically as soon as BriefingX relaunches.
+              </div>
+
+              <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+                <button
+                  type="button"
+                  className="btn btn-accent"
+                  onClick={() => triggerQuitAndInstallUpdate()}
+                >
+                  <Download size={14} />
+                  Restart Now
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

@@ -21,9 +21,29 @@ function n(val: unknown, fallback = 0): number {
   return fallback;
 }
 
+function formatTransitionLevel(raw: string, transAltFt: number): string {
+  const cleaned = raw.trim().toUpperCase();
+  if (!cleaned) {
+    const fl = Math.round((transAltFt + 1000) / 100);
+    return `FL${String(fl).padStart(2, '0')}`;
+  }
+  if (cleaned.startsWith('FL')) return cleaned;
+  const num = parseInt(cleaned, 10);
+  if (!Number.isNaN(num)) {
+    if (num >= 1000) {
+      return `FL${String(Math.round(num / 100)).padStart(2, '0')}`;
+    }
+    if (num > 0) {
+      return `FL${String(num).padStart(2, '0')}`;
+    }
+  }
+  return cleaned;
+}
+
 function parseAirport(raw: Record<string, unknown> | undefined): AirportInfo {
   const obj = raw || {};
   const rwyLen = Math.round(n(obj.rwy_length || obj.plan_rwy_length, 0));
+  const transAltFt = Math.round(n(obj.trans_alt, 5000));
   return {
     icao: s(obj.icao_code, '----').toUpperCase(),
     iata: s(obj.iata_code, '---').toUpperCase(),
@@ -33,30 +53,30 @@ function parseAirport(raw: Record<string, unknown> | undefined): AirportInfo {
     runwayLengthFt: rwyLen > 1000 ? rwyLen : 10500,
     posLat: n(obj.pos_lat, 0),
     posLon: n(obj.pos_long, 0),
-    transitionAltFt: Math.round(n(obj.trans_alt, 5000)),
-    transitionLevel: s(obj.trans_level, 'FL60'),
+    transitionAltFt: transAltFt,
+    transitionLevel: formatTransitionLevel(s(obj.trans_level, ''), transAltFt),
     metarRaw: s(obj.metar, ''),
     tafRaw: s(obj.taf, ''),
   };
 }
 
-function deriveAltRestriction(fix: ProcedureFix, isSid: boolean, transAltFt: number): string {
+function deriveAltRestriction(fix: ProcedureFix, _isSid: boolean, transAltFt: number): string {
   if (fix.altRestriction) return fix.altRestriction;
   if (!fix.altitudeFt) return '';
   const rounded = Math.round(fix.altitudeFt / 100) * 100;
   if (rounded >= transAltFt + 1000) {
-    return `FL${Math.round(rounded / 100)}`;
+    return `FL${String(Math.round(rounded / 100)).padStart(3, '0')}`;
   }
-  return isSid ? `${rounded.toLocaleString()}A` : `${rounded.toLocaleString()}B`;
+  return `${rounded.toLocaleString()} ft`;
 }
 
-function deriveSpeedRestriction(fix: ProcedureFix, isSid: boolean): string {
+function deriveSpeedRestriction(fix: ProcedureFix, _isSid: boolean): string {
   if (fix.speedRestriction) return fix.speedRestriction;
   if (!fix.speedKt) return '';
-  if (fix.altitudeFt > 0 && fix.altitudeFt <= 10500 && fix.speedKt <= 255) {
+  if (fix.altitudeFt > 0 && fix.altitudeFt <= 10200 && fix.speedKt <= 255) {
     return `MAX ${Math.min(250, Math.round(fix.speedKt / 5) * 5)}KT`;
   }
-  return isSid ? `${fix.speedKt}KT` : `MAX ${fix.speedKt}KT`;
+  return `${fix.speedKt}KT`;
 }
 
 function extractProcedure(
