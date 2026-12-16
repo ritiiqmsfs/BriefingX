@@ -1,17 +1,12 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
-  ArrowRight,
+  ChevronDown,
   CloudRain,
   Compass,
   Download,
-  DownloadCloud,
-  LayoutDashboard,
-  Menu,
+  Gauge,
   Moon,
   Pause,
-  Plane,
-  PlaneLanding,
-  PlaneTakeoff,
   Play,
   RefreshCw,
   Scale,
@@ -20,7 +15,6 @@ import {
   Square,
   Sun,
   Volume2,
-  X,
 } from 'lucide-react';
 import type {
   AppSettings,
@@ -58,10 +52,10 @@ import { SpokenBriefingView } from './components/SpokenBriefingView';
 import { WeatherAtisView } from './components/WeatherAtisView';
 import { WeightsFuelView } from './components/WeightsFuelView';
 
-const STORAGE_KEY = 'briefingx_settings_v2';
+const STORAGE_KEY = 'briefingx_settings_v3';
 
 const DEFAULT_SETTINGS: AppSettings = {
-  theme: 'light',
+  theme: 'dark',
   simTarget: 'MSFS2024',
   simbriefUsername: '',
   weatherSource: 'realworld',
@@ -81,7 +75,10 @@ const DEFAULT_SETTINGS: AppSettings = {
 
 function loadSavedSettings(): AppSettings {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY) || localStorage.getItem('briefingx_settings_v1');
+    const raw =
+      localStorage.getItem(STORAGE_KEY) ||
+      localStorage.getItem('briefingx_settings_v2') ||
+      localStorage.getItem('briefingx_settings_v1');
     if (!raw) return DEFAULT_SETTINGS;
     return { ...DEFAULT_SETTINGS, ...JSON.parse(raw) };
   } catch {
@@ -100,11 +97,19 @@ function pickAtisBroadcast(
   return combined || broadcasts[0];
 }
 
+function BriefingXEmblem() {
+  return (
+    <svg width="26" height="26" viewBox="0 0 32 32" fill="none" aria-hidden="true">
+      <path d="M4 21L16 5L28 21H22.2L16 12.6L9.8 21H4Z" fill="currentColor" />
+      <path d="M11.5 25L16 19L20.5 25H11.5Z" fill="currentColor" opacity="0.55" />
+    </svg>
+  );
+}
+
 export function App() {
   const [settings, setSettings] = useState<AppSettings>(loadSavedSettings);
   const [phase, setPhase] = useState<'departure' | 'arrival'>('departure');
   const [section, setSection] = useState<NavSection>('overview');
-  const [sidebarOpen, setSidebarOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
 
@@ -161,12 +166,10 @@ export function App() {
     });
   }, []);
 
-  // Sync theme attribute on <html>
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', settings.theme);
   }, [settings.theme]);
 
-  // Mount lifecycle: voices, sim bridge, auto-updater
   useEffect(() => {
     const refreshVoices = () => setBrowserVoices(ttsController.listBrowserVoices());
     refreshVoices();
@@ -183,7 +186,6 @@ export function App() {
     };
   }, []);
 
-  // Fetch live weather & ATIS
   const refreshWeatherFeeds = useCallback(
     async (targetFlight: FlightPlan, sourceOverride?: WeatherSourceId) => {
       const src = sourceOverride ?? settings.weatherSource;
@@ -322,7 +324,6 @@ export function App() {
     setCustomEosidNotes('');
   };
 
-  // Effective METAR & ATIS
   const effectiveDepMetarRaw =
     manualDepMetar.trim() || originFeed?.metar || flight.origin.metarRaw;
   const effectiveArrMetarRaw =
@@ -450,7 +451,6 @@ export function App() {
 
   const navigateTo = (target: NavSection) => {
     setSection(target);
-    setSidebarOpen(false);
     window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
   };
 
@@ -458,306 +458,211 @@ export function App() {
   const currentMetar = isDep ? depMetar : arrMetar;
   const activeRunway = isDep ? depRunway : arrRunway;
 
-  const pageMeta: Record<NavSection, { title: string; subtitle: string }> = {
-    overview: {
-      title: isDep ? 'Departure Overview' : 'Arrival Overview',
-      subtitle: `${flight.callsign} · ${flight.origin.icao} → ${flight.destination.icao} · ${flight.aircraftName}`,
-    },
-    weather: {
-      title: isDep ? `Departure Weather & ATIS (${flight.origin.icao})` : `Destination Weather & ATIS (${flight.destination.icao})`,
-      subtitle: `Active Runway ${activeRunway || '--'} · ${currentMetar.flightCategory} · Source: ${settings.weatherSource.toUpperCase()}`,
-    },
-    procedures: {
-      title: isDep ? `SID & Initial Routing (${flight.sid.ident})` : `STAR & Descent (${flight.star.ident})`,
-      subtitle: `${isDep ? flight.origin.icao : flight.destination.icao} RWY ${activeRunway || '--'} · MSA ${
-        isDep ? flight.sid.msaFt.toLocaleString() : flight.star.msaFt.toLocaleString()
-      } ft`,
-    },
-    eop: {
-      title: isDep ? 'Engine Out Procedures (EOP / EOSID)' : 'Missed Approach & OEI Go-Around',
-      subtitle: `${depEop.familyLabel} SOP · RWY ${activeRunway || '--'}`,
-    },
-    weights: {
-      title: 'Weights, Passengers & Fuel',
-      subtitle: `${flight.weights.paxCount} PAX · TOW ${flight.weights.estTow.toLocaleString()} ${flight.weights.unit} · Block Fuel ${flight.fuel.blockFuel.toLocaleString()} ${flight.fuel.unit}`,
-    },
-    spoken: {
-      title: 'Spoken Flight Deck Briefing',
-      subtitle: `${isDep ? 'Departure' : 'Arrival'} Captain Briefing · ${settings.ttsProvider.toUpperCase()} TTS`,
-    },
-  };
-
   const playingChapters = activePhasePlaying === 'arrival' ? arrChapters : depChapters;
   const activeChapterObj = activeChapterIdx !== null ? playingChapters[activeChapterIdx] : null;
 
   return (
-    <div className="efb-layout">
-      {/* Mobile Sidebar Backdrop */}
-      <div
-        className={`sidebar-backdrop ${sidebarOpen ? 'open' : ''}`}
-        onClick={() => setSidebarOpen(false)}
-      />
-
-      {/* Left Sidebar */}
-      <aside className={`efb-sidebar ${sidebarOpen ? 'open' : ''}`} aria-label="Primary Navigation">
-        <div className="sidebar-brand">
-          <div className="brand-lockup">
-            <div className="brand-icon">
-              <Plane size={18} />
-            </div>
-            <div>
-              <div className="brand-name">BriefingX</div>
-              <div className="brand-ver mono">
-                v{updaterState?.currentVersion || '1.0.1'} · {settings.simTarget}
-              </div>
-            </div>
-          </div>
-
-          <button
-            id="theme-toggle-btn"
-            type="button"
-            className="btn btn-icon"
-            onClick={() =>
-              updateSettings({ theme: settings.theme === 'light' ? 'dark' : 'light' })
-            }
-            title={settings.theme === 'light' ? 'Switch to Dark Mode' : 'Switch to Bright Mode'}
-            aria-label="Toggle Dark or Bright Mode"
-          >
-            {settings.theme === 'light' ? <Moon size={16} /> : <Sun size={16} />}
-          </button>
+    <div className="bx-shell">
+      {/* Far-Left Aerospace Icon Rail (FBW Installer-inspired precision rail) */}
+      <aside className="bx-rail" aria-label="Workspace Rail">
+        <div className="rail-logo" title="BriefingX">
+          <BriefingXEmblem />
         </div>
 
-        {/* Active Flight Summary Card */}
-        <div className="sidebar-flight-box">
-          <div className="sidebar-flight-route">
-            <span className="sidebar-route-code">
-              {flight.origin.icao}
-              <ArrowRight size={13} color="var(--text-muted)" />
-              {flight.destination.icao}
-            </span>
-            <span className="pill pill-accent">{flight.callsign}</span>
-          </div>
-          <div className="sidebar-flight-sub">
-            <span>{flight.aircraftIcao}</span>
-            <span className="mono">{flight.cruiseFl}</span>
-            <span>{flight.weights.paxCount} PAX</span>
-          </div>
-          <button
-            id="open-import-btn"
-            type="button"
-            className="btn btn-sm"
-            style={{ width: '100%' }}
-            onClick={() => {
-              setImportOpen(true);
-              setSidebarOpen(false);
-            }}
-          >
-            <DownloadCloud size={14} />
-            Import / Switch Flight
-          </button>
-        </div>
-
-        {/* Phase Switcher (Departure vs Arrival) */}
-        <div style={{ padding: '4px 14px 8px' }}>
-          <div className="segmented" role="tablist" aria-label="Flight Phase">
-            <button
-              id="phase-departure-btn"
-              type="button"
-              className={phase === 'departure' ? 'active' : ''}
-              onClick={() => setPhase('departure')}
-            >
-              <PlaneTakeoff size={13} />
-              Departure
-            </button>
-            <button
-              id="phase-arrival-btn"
-              type="button"
-              className={phase === 'arrival' ? 'active' : ''}
-              onClick={() => setPhase('arrival')}
-            >
-              <PlaneLanding size={13} />
-              Arrival
-            </button>
-          </div>
-        </div>
-
-        {/* Focused Single-Purpose Sections */}
-        <nav className="sidebar-nav">
-          <div className="sidebar-section-label">Briefing Sections</div>
-
+        <nav className="rail-nav">
           <button
             id="nav-overview"
             type="button"
-            className={`nav-item ${section === 'overview' ? 'active' : ''}`}
+            className={`rail-btn ${section === 'overview' ? 'active' : ''}`}
             onClick={() => navigateTo('overview')}
+            title="Flight Overview"
           >
-            <span className="nav-item-left">
-              <LayoutDashboard size={16} />
-              Overview
-            </span>
+            <Gauge size={19} />
+            <span className="rail-btn-label">Deck</span>
           </button>
 
           <button
             id="nav-weather"
             type="button"
-            className={`nav-item ${section === 'weather' ? 'active' : ''}`}
+            className={`rail-btn ${section === 'weather' ? 'active' : ''}`}
             onClick={() => navigateTo('weather')}
+            title="Weather & ATIS"
           >
-            <span className="nav-item-left">
-              <CloudRain size={16} />
-              Weather & ATIS
-            </span>
-            <span className="nav-item-pill">{currentMetar.flightCategory}</span>
+            <CloudRain size={19} />
+            <span className="rail-btn-label">WX</span>
           </button>
 
           <button
             id="nav-procedures"
             type="button"
-            className={`nav-item ${section === 'procedures' ? 'active' : ''}`}
+            className={`rail-btn ${section === 'procedures' ? 'active' : ''}`}
             onClick={() => navigateTo('procedures')}
+            title="SID / STAR & Route"
           >
-            <span className="nav-item-left">
-              <Compass size={16} />
-              {isDep ? 'SID & Route' : 'STAR & Descent'}
-            </span>
-            <span className="nav-item-pill">{isDep ? flight.sid.ident : flight.star.ident}</span>
+            <Compass size={19} />
+            <span className="rail-btn-label">{isDep ? 'SID' : 'STAR'}</span>
           </button>
 
           <button
             id="nav-eop"
             type="button"
-            className={`nav-item ${section === 'eop' ? 'active' : ''}`}
+            className={`rail-btn ${section === 'eop' ? 'active' : ''}`}
             onClick={() => navigateTo('eop')}
+            title="Engine Out & Abnormal"
           >
-            <span className="nav-item-left">
-              <ShieldAlert size={16} />
-              {isDep ? 'Engine Out (EOP)' : 'Missed Approach'}
-            </span>
+            <ShieldAlert size={19} />
+            <span className="rail-btn-label">EOP</span>
           </button>
 
           <button
             id="nav-weights"
             type="button"
-            className={`nav-item ${section === 'weights' ? 'active' : ''}`}
+            className={`rail-btn ${section === 'weights' ? 'active' : ''}`}
             onClick={() => navigateTo('weights')}
+            title="Weights, PAX & Fuel"
           >
-            <span className="nav-item-left">
-              <Scale size={16} />
-              Weights & Fuel
-            </span>
-            <span className="nav-item-pill">{flight.weights.paxCount}</span>
+            <Scale size={19} />
+            <span className="rail-btn-label">Load</span>
           </button>
-
-          <div className="sidebar-section-label" style={{ marginTop: 8 }}>
-            Audio
-          </div>
 
           <button
             id="nav-spoken"
             type="button"
-            className={`nav-item ${section === 'spoken' ? 'active' : ''}`}
+            className={`rail-btn ${section === 'spoken' ? 'active' : ''}`}
             onClick={() => navigateTo('spoken')}
+            title="Spoken Briefing (TTS)"
           >
-            <span className="nav-item-left">
-              <Volume2 size={16} />
-              Spoken Briefing
-            </span>
-            <span className="nav-item-pill">TTS</span>
+            <Volume2 size={19} />
+            <span className="rail-btn-label">Voice</span>
           </button>
         </nav>
 
-        {/* Sidebar Footer */}
-        <div className="sidebar-footer">
+        <div className="rail-bottom">
+          <button
+            id="theme-toggle-btn"
+            type="button"
+            className="rail-btn"
+            style={{ height: 44 }}
+            onClick={() =>
+              updateSettings({ theme: settings.theme === 'dark' ? 'light' : 'dark' })
+            }
+            title={settings.theme === 'dark' ? 'Switch to Bright Mode' : 'Switch to Dark Mode'}
+            aria-label="Toggle Bright or Dark Mode"
+          >
+            {settings.theme === 'dark' ? <Sun size={18} /> : <Moon size={18} />}
+          </button>
+
           <button
             id="open-settings-btn"
             type="button"
-            className="btn"
-            style={{ width: '100%', justifyContent: 'space-between' }}
-            onClick={() => {
-              setSettingsOpen(true);
-              setSidebarOpen(false);
-            }}
+            className="rail-btn"
+            style={{ height: 44 }}
+            onClick={() => setSettingsOpen(true)}
+            title="Settings & Auto-Updates"
+            aria-label="Open Settings"
           >
-            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
-              <Settings size={15} />
-              Settings & Updates
-            </span>
-            {updaterState?.status === 'downloaded' && (
-              <span className="pill pill-ok">NEW</span>
-            )}
+            <Settings size={18} />
+            {updaterState?.status === 'downloaded' && <span className="rail-update-dot" />}
           </button>
         </div>
       </aside>
 
-      {/* Main Content Stage */}
-      <div className="efb-main">
-        <header className="efb-topbar">
-          <div className="topbar-title-area">
+      {/* Main Workspace Column */}
+      <div className="bx-workspace">
+        {/* Crisp Single-Row Top Bar */}
+        <header className="bx-topbar">
+          <div className="topbar-left">
             <button
+              id="open-import-btn"
               type="button"
-              className="btn btn-icon mobile-menu-btn"
-              onClick={() => setSidebarOpen((o) => !o)}
-              aria-label="Toggle Sidebar"
+              className="flight-trigger"
+              onClick={() => setImportOpen(true)}
+              title="Import SimBrief OFP or switch demo flight"
             >
-              {sidebarOpen ? <X size={17} /> : <Menu size={17} />}
+              <span className="mono" style={{ fontWeight: 700, color: 'var(--accent)' }}>
+                {flight.callsign}
+              </span>
+              <span className="mono" style={{ fontWeight: 700 }}>
+                {flight.origin.icao} / {flight.destination.icao}
+              </span>
+              <span className="mono" style={{ fontSize: 11.5, color: 'var(--text-3)' }}>
+                {flight.aircraftIcao}
+              </span>
+              <ChevronDown size={14} color="var(--text-3)" />
             </button>
-            <div>
-              <h1 className="page-title">{pageMeta[section].title}</h1>
-              <div className="page-subtitle">{pageMeta[section].subtitle}</div>
+
+            <div className="topbar-phase-tabs" role="tablist" aria-label="Flight Phase">
+              <button
+                id="phase-departure-btn"
+                type="button"
+                className={`phase-tab ${phase === 'departure' ? 'active' : ''}`}
+                onClick={() => setPhase('departure')}
+              >
+                Departure
+              </button>
+              <button
+                id="phase-arrival-btn"
+                type="button"
+                className={`phase-tab ${phase === 'arrival' ? 'active' : ''}`}
+                onClick={() => setPhase('arrival')}
+              >
+                Arrival
+              </button>
             </div>
           </div>
 
-          <div className="topbar-actions">
-            {section !== 'spoken' && (
-              <button
-                type="button"
-                className="btn btn-primary btn-sm"
-                onClick={() => {
-                  setSection('spoken');
-                  handlePlayAll(phase, 0);
-                }}
-              >
-                <Volume2 size={14} />
-                Speak {isDep ? 'Departure' : 'Arrival'}
-              </button>
-            )}
+          <div className="topbar-right">
+            <span className="topbar-meta-chip">
+              {settings.simTarget} · {settings.weatherSource.toUpperCase()}
+            </span>
+            <button
+              type="button"
+              className="btn btn-sm btn-accent"
+              onClick={() => {
+                setSection('spoken');
+                handlePlayAll(phase, 0);
+              }}
+            >
+              <Volume2 size={14} />
+              Speak {isDep ? 'Dep' : 'Arr'}
+            </button>
           </div>
         </header>
 
-        <main className="efb-stage">
-          {/* Live Auto-Update Banner (only shown when downloading or ready) */}
+        {/* Main Content Canvas */}
+        <main className="bx-content">
+          {/* Auto-Update Strip (when downloading or ready) */}
           {updaterState &&
             (updaterState.status === 'available' ||
               updaterState.status === 'downloading' ||
               updaterState.status === 'downloaded') && (
               <div
-                className={`callout ${
-                  updaterState.status === 'downloaded' ? 'callout-ok' : 'callout-info'
+                className={`notice ${
+                  updaterState.status === 'downloaded' ? 'notice-ok' : ''
                 }`}
-                style={{ alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap' }}
+                style={{ alignItems: 'center' }}
               >
                 <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                   {updaterState.status === 'downloaded' ? (
-                    <Download size={16} />
+                    <Download size={16} color="var(--ok)" />
                   ) : (
-                    <RefreshCw size={16} className="spin" />
+                    <RefreshCw size={16} color="var(--accent)" className="spin" />
                   )}
                   <span>
                     <strong>
                       {updaterState.status === 'downloaded'
-                        ? `BriefingX v${updaterState.availableVersion} ready!`
-                        : `Updating to v${updaterState.availableVersion}...`}
+                        ? `BriefingX v${updaterState.availableVersion} ready`
+                        : `Downloading v${updaterState.availableVersion}`}
                     </strong>{' '}
-                    {updaterState.message}
+                    — {updaterState.message}
                   </span>
                 </div>
                 {updaterState.status === 'downloaded' && (
                   <button
                     type="button"
-                    className="btn btn-sm btn-primary"
+                    className="btn btn-sm btn-accent"
                     onClick={() => triggerQuitAndInstallUpdate()}
                   >
-                    <Download size={13} />
                     Restart & Install
                   </button>
                 )}
@@ -868,17 +773,16 @@ export function App() {
         </main>
       </div>
 
-      {/* Persistent Floating Audio Bar */}
+      {/* Bottom Audio Transport Bar */}
       {ttsStatus !== 'idle' && activePhasePlaying && (
-        <aside className="audio-bar" aria-label="Briefing Audio Player">
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-            <span className="pill pill-accent">
-              <Volume2 size={12} />
-              {activePhasePlaying === 'departure' ? 'DEP BRIEFING' : 'ARR BRIEFING'}
+        <aside className="audio-transport" aria-label="Briefing Audio Transport">
+          <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+            <span className="tag tag-accent">
+              {activePhasePlaying === 'departure' ? 'DEP AUDIO' : 'ARR AUDIO'}
             </span>
-            <span style={{ fontSize: 13.5, fontWeight: 600 }}>
-              {activeChapterObj?.title || 'Synthesizing...'}
-            </span>
+            <strong className="display" style={{ fontSize: 13.5 }}>
+              {activeChapterObj?.title || 'Synthesizing audio...'}
+            </strong>
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
             <button

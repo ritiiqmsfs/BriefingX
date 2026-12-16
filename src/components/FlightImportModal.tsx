@@ -1,4 +1,4 @@
-import { DownloadCloud, Plane, X } from 'lucide-react';
+import { DownloadCloud, X } from 'lucide-react';
 
 interface FlightImportModalProps {
   open: boolean;
@@ -27,30 +27,29 @@ export function FlightImportModal({
 
   return (
     <div
-      className="modal-overlay"
+      className="modal-scrim"
       onClick={onClose}
       role="dialog"
       aria-modal="true"
       aria-label="Import SimBrief Flight Plan"
     >
-      <div className="modal-box" onClick={(e) => e.stopPropagation()}>
-        <div className="modal-header">
+      <div className="modal-window" onClick={(e) => e.stopPropagation()}>
+        <div className="modal-head">
           <div>
-            <h2 className="card-title">
-              <DownloadCloud size={18} color="var(--accent)" />
-              Import Flight Plan (SimBrief OFP)
+            <h2 className="panel-bar-title" style={{ fontSize: 16 }}>
+              Import SimBrief OFP
             </h2>
-            <div className="card-desc">
-              Load your latest SimBrief dispatch or switch between built-in demo flights
+            <div style={{ fontSize: 12.5, color: 'var(--text-2)', marginTop: 3 }}>
+              Load your latest SimBrief flight plan or switch between built-in demo flights
             </div>
           </div>
           <button
             type="button"
-            className="btn btn-ghost btn-icon"
+            className="btn btn-ghost btn-sm"
             onClick={onClose}
             aria-label="Close"
           >
-            <X size={17} />
+            <X size={16} />
           </button>
         </div>
 
@@ -69,61 +68,55 @@ export function FlightImportModal({
                 autoFocus
               />
               <span className="field-hint">
-                Fetches your latest generated OFP (Route, SID/STAR, Weights, PAX, Fuel, METAR/TAF).
+                Imports route, SID/STAR fixes, weights, passengers, fuel, and airport METAR/TAF.
               </span>
             </div>
 
-            {importError && <div className="callout callout-danger">{importError}</div>}
+            {importError && <div className="notice notice-danger">{importError}</div>}
 
             <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
               <button
                 id="modal-simbrief-submit"
                 type="submit"
-                className="btn btn-primary"
+                className="btn btn-accent"
                 disabled={isImporting}
               >
                 <DownloadCloud size={15} />
-                {isImporting ? 'Fetching SimBrief OFP...' : 'Import Latest OFP'}
+                {isImporting ? 'Fetching OFP...' : 'Import Latest OFP'}
               </button>
             </div>
           </form>
 
-          <div className="divider" />
+          <div className="rule" />
 
           <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-            <span className="field-label">Or Load a Complete Demo Flight</span>
-            <div className="grid-2" style={{ gap: 12 }}>
+            <span className="field-label">Demo Flights</span>
+            <div className="split-2">
               <button
                 type="button"
-                className={`source-btn ${activeFlightId === 'demo-eddf-egll' ? 'active' : ''}`}
+                className={`source-tile ${activeFlightId === 'demo-eddf-egll' ? 'active' : ''}`}
                 onClick={() => {
                   onSelectDemo('EDDF_EGLL');
                   onClose();
                 }}
               >
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                  <strong className="mono">DLH904 · EDDF → EGLL</strong>
-                  <Plane size={14} color="var(--accent)" />
-                </div>
-                <span style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
-                  Airbus A320neo · MARUN5F / LOGAN2H · 162 PAX · Rain & Crosswind
+                <strong className="mono">DLH904 · EDDF → EGLL</strong>
+                <span style={{ fontSize: 12, color: 'var(--text-2)' }}>
+                  Airbus A320neo · MARUN5F / LOGAN2H · 162 PAX
                 </span>
               </button>
 
               <button
                 type="button"
-                className={`source-btn ${activeFlightId === 'demo-kjfk-klax' ? 'active' : ''}`}
+                className={`source-tile ${activeFlightId === 'demo-kjfk-klax' ? 'active' : ''}`}
                 onClick={() => {
                   onSelectDemo('KJFK_KLAX');
                   onClose();
                 }}
               >
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                  <strong className="mono">AAL182 · KJFK → KLAX</strong>
-                  <Plane size={14} color="var(--accent)" />
-                </div>
-                <span style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
-                  Boeing 737-800 · JFK5 / IRNMN2 · Overweight Return Alert · FAA D-ATIS
+                <strong className="mono">AAL182 · KJFK → KLAX</strong>
+                <span style={{ fontSize: 12, color: 'var(--text-2)' }}>
+                  Boeing 737-800 · JFK5 / IRNMN2 · Overweight Return
                 </span>
               </button>
             </div>

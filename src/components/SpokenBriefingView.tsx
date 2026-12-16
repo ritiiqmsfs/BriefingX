@@ -1,14 +1,5 @@
 import { useState } from 'react';
-import {
-  Check,
-  Copy,
-  Download,
-  Pause,
-  Play,
-  Settings,
-  Square,
-  Volume2,
-} from 'lucide-react';
+import { Check, Copy, Download, Pause, Play, Square } from 'lucide-react';
 import type { AppSettings, BriefingChapter, TtsProvider } from '../types/aviation';
 
 interface SpokenBriefingViewProps {
@@ -73,44 +64,63 @@ export function SpokenBriefingView({
   };
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
-      {/* Audio Studio Card — Spacious, Zero-Overlap Layout */}
-      <section className="card">
-        <div className="card-header">
-          <div>
-            <h2 className="card-title">
-              <Volume2 size={17} color="var(--accent)" />
-              Voice & Playback Configuration
-            </h2>
-            <div className="card-desc">
-              Standard Aviation English Captain Briefing · Browser TTS (Free) or OpenAI / ElevenLabs AI
-            </div>
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 24 }}>
+      <div className="section-head">
+        <div>
+          <h1 className="section-title">Spoken Briefing Studio</h1>
+          <div className="section-sub">
+            Standard Aviation English captain readout synthesized from live flight data
           </div>
+        </div>
+        <div className="subtabs" style={{ borderBottom: 'none' }}>
+          <button
+            type="button"
+            className={`subtab ${phase === 'departure' ? 'active' : ''}`}
+            onClick={() => onPhaseChange('departure')}
+          >
+            Departure Script
+          </button>
+          <button
+            type="button"
+            className={`subtab ${phase === 'arrival' ? 'active' : ''}`}
+            onClick={() => onPhaseChange('arrival')}
+          >
+            Arrival Script
+          </button>
+        </div>
+      </div>
 
-          <div className="segmented" style={{ width: 240 }}>
-            <button
-              type="button"
-              className={phase === 'departure' ? 'active' : ''}
-              onClick={() => onPhaseChange('departure')}
-            >
-              Departure
+      {/* Audio Configuration Panel */}
+      <section className="panel">
+        <div className="panel-bar">
+          <h2 className="panel-bar-title">Voice Engine & Playback</h2>
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+            <button type="button" className="btn btn-sm" onClick={handleCopyScript}>
+              {copied ? <Check size={13} color="var(--ok)" /> : <Copy size={13} />}
+              {copied ? 'Copied' : 'Copy Script'}
             </button>
-            <button
-              type="button"
-              className={phase === 'arrival' ? 'active' : ''}
-              onClick={() => onPhaseChange('arrival')}
-            >
-              Arrival
+            {lastAudioDownload && (
+              <a
+                href={lastAudioDownload.url}
+                download={lastAudioDownload.filename}
+                className="btn btn-sm"
+                style={{ textDecoration: 'none' }}
+              >
+                <Download size={13} />
+                Download MP3
+              </a>
+            )}
+            <button type="button" className="btn btn-sm" onClick={onOpenSettings}>
+              API Keys
             </button>
           </div>
         </div>
 
-        <div className="card-body">
-          {/* Row 1: Clean 2-column dropdowns (never cramped) */}
-          <div className="grid-2">
+        <div className="panel-pad" style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
+          <div className="split-2">
             <div className="field">
               <label className="field-label" htmlFor="tts-provider-select">
-                Text-to-Speech Engine
+                TTS Engine
               </label>
               <select
                 id="tts-provider-select"
@@ -120,7 +130,7 @@ export function SpokenBriefingView({
                   onUpdateSettings({ ttsProvider: e.target.value as TtsProvider })
                 }
               >
-                <option value="browser">Browser TTS (Free · Instant)</option>
+                <option value="browser">Browser TTS (Free · Local)</option>
                 <option value="openai">OpenAI TTS (Cloud AI · API Key)</option>
                 <option value="elevenlabs">ElevenLabs (Cloud AI · API Key)</option>
               </select>
@@ -161,7 +171,7 @@ export function SpokenBriefingView({
                   <option value="onyx">Onyx (Deep Captain)</option>
                   <option value="echo">Echo (Calm Male)</option>
                   <option value="alloy">Alloy (Neutral)</option>
-                  <option value="fable">Fable (British Accent)</option>
+                  <option value="fable">Fable (British)</option>
                   <option value="nova">Nova (Clear Female)</option>
                   <option value="shimmer">Shimmer (Warm Female)</option>
                 </select>
@@ -184,13 +194,12 @@ export function SpokenBriefingView({
             )}
           </div>
 
-          {/* Row 2: Dedicated Speed Slider */}
           <div className="field">
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <label className="field-label" htmlFor="tts-rate-slider">
                 Speaking Cadence
               </label>
-              <span className="pill pill-muted">{settings.ttsRate.toFixed(2)}x</span>
+              <span className="tag tag-muted">{settings.ttsRate.toFixed(2)}x</span>
             </div>
             <input
               id="tts-rate-slider"
@@ -204,13 +213,12 @@ export function SpokenBriefingView({
             />
           </div>
 
-          {/* Row 3: Custom Non-Overlapping Toggle Switches */}
-          <div className="grid-2">
+          <div className="split-2">
             <div
               role="switch"
               tabIndex={0}
               aria-checked={settings.usePhoneticReadout}
-              className="toggle-row"
+              className="bx-switch-row"
               onClick={() =>
                 onUpdateSettings({ usePhoneticReadout: !settings.usePhoneticReadout })
               }
@@ -221,14 +229,14 @@ export function SpokenBriefingView({
                 }
               }}
             >
-              <div className="toggle-row-text">
-                <span className="toggle-row-title">Aviation Phonetics</span>
-                <span className="toggle-row-desc">
-                  Reads runways, FL & QNH phonetically (&ldquo;two five center&rdquo;)
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+                <strong style={{ fontSize: 13.5 }}>Aviation Phonetics</strong>
+                <span style={{ fontSize: 12, color: 'var(--text-2)' }}>
+                  Spoken runways, QNH & FL (&ldquo;runway two five center&rdquo;)
                 </span>
               </div>
-              <div className="switch-track" data-checked={settings.usePhoneticReadout}>
-                <div className="switch-thumb" />
+              <div className="bx-switch-track" data-on={settings.usePhoneticReadout}>
+                <div className="bx-switch-knob" />
               </div>
             </div>
 
@@ -236,7 +244,7 @@ export function SpokenBriefingView({
               role="switch"
               tabIndex={0}
               aria-checked={showPhoneticText}
-              className="toggle-row"
+              className="bx-switch-row"
               onClick={() => setShowPhoneticText((v) => !v)}
               onKeyDown={(e) => {
                 if (e.key === 'Enter' || e.key === ' ') {
@@ -245,162 +253,128 @@ export function SpokenBriefingView({
                 }
               }}
             >
-              <div className="toggle-row-text">
-                <span className="toggle-row-title">Preview Spoken Script</span>
-                <span className="toggle-row-desc">
-                  Show exact phonetic phrasing inside the chapters below
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+                <strong style={{ fontSize: 13.5 }}>Preview Raw Spoken Text</strong>
+                <span style={{ fontSize: 12, color: 'var(--text-2)' }}>
+                  Display phonetic readout text in chapter timeline below
                 </span>
               </div>
-              <div className="switch-track" data-checked={showPhoneticText}>
-                <div className="switch-thumb" />
+              <div className="bx-switch-track" data-on={showPhoneticText}>
+                <div className="bx-switch-knob" />
               </div>
             </div>
           </div>
 
           {missingCloudKey && (
-            <div className="callout callout-warn">
+            <div className="notice notice-warn">
               <span>
-                No API key configured for <strong>{settings.ttsProvider}</strong>. Open{' '}
-                <button
-                  type="button"
-                  onClick={onOpenSettings}
-                  style={{
-                    background: 'none',
-                    border: 'none',
-                    color: 'inherit',
-                    textDecoration: 'underline',
-                    fontWeight: 700,
-                    cursor: 'pointer',
-                    padding: 0,
-                  }}
-                >
-                  Settings
-                </button>{' '}
-                to enter your key, or switch to free <strong>Browser TTS</strong>.
+                Add your <strong>{settings.ttsProvider}</strong> API key in Settings, or switch to
+                free <strong>Browser TTS</strong>.
               </span>
+              <button type="button" className="btn btn-sm" onClick={onOpenSettings}>
+                Open Settings
+              </button>
             </div>
           )}
 
-          {ttsError && <div className="callout callout-danger">{ttsError}</div>}
+          {ttsError && <div className="notice notice-danger">{ttsError}</div>}
 
-          {/* Action Bar */}
-          <div
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              gap: 12,
-              flexWrap: 'wrap',
-              paddingTop: 4,
-            }}
-          >
-            <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-              <button
-                id="tts-play-all-btn"
-                type="button"
-                className="btn btn-primary"
-                disabled={missingCloudKey || ttsStatus === 'loading'}
-                onClick={() => onPlayAll(phase, 0)}
-              >
-                <Play size={15} />
-                {ttsStatus === 'loading' && isThisPhaseActive
-                  ? 'Synthesizing...'
-                  : `Play Full ${phase === 'departure' ? 'Departure' : 'Arrival'} Briefing`}
-              </button>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+            <button
+              id="tts-play-all-btn"
+              type="button"
+              className="btn btn-accent"
+              disabled={missingCloudKey || ttsStatus === 'loading'}
+              onClick={() => onPlayAll(phase, 0)}
+            >
+              <Play size={15} />
+              {ttsStatus === 'loading' && isThisPhaseActive
+                ? 'Synthesizing...'
+                : `Play Full ${phase === 'departure' ? 'Departure' : 'Arrival'} Briefing`}
+            </button>
 
-              {isThisPhaseActive && (
-                <>
-                  <button type="button" className="btn" onClick={onTogglePause}>
-                    {ttsStatus === 'paused' ? <Play size={14} /> : <Pause size={14} />}
-                    {ttsStatus === 'paused' ? 'Resume' : 'Pause'}
-                  </button>
-                  <button type="button" className="btn btn-danger" onClick={onStop}>
-                    <Square size={14} />
-                    Stop
-                  </button>
-                </>
-              )}
-            </div>
-
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-              <button type="button" className="btn btn-sm" onClick={handleCopyScript}>
-                {copied ? <Check size={13} color="var(--ok)" /> : <Copy size={13} />}
-                {copied ? 'Copied' : 'Copy Script'}
-              </button>
-              {lastAudioDownload && (
-                <a
-                  href={lastAudioDownload.url}
-                  download={lastAudioDownload.filename}
-                  className="btn btn-sm"
-                  style={{ textDecoration: 'none' }}
-                >
-                  <Download size={13} />
-                  Download MP3
-                </a>
-              )}
-              <button type="button" className="btn btn-sm" onClick={onOpenSettings}>
-                <Settings size={13} />
-                API Keys
-              </button>
-            </div>
+            {isThisPhaseActive && (
+              <>
+                <button type="button" className="btn" onClick={onTogglePause}>
+                  {ttsStatus === 'paused' ? <Play size={14} /> : <Pause size={14} />}
+                  {ttsStatus === 'paused' ? 'Resume' : 'Pause'}
+                </button>
+                <button type="button" className="btn btn-danger" onClick={onStop}>
+                  <Square size={14} />
+                  Stop
+                </button>
+              </>
+            )}
           </div>
         </div>
       </section>
 
-      {/* Briefing Script Chapters */}
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-        {chapters.map((chapter, idx) => {
-          const speaking =
-            activePhasePlaying === phase &&
-            activeChapterIndex === idx &&
-            (ttsStatus === 'playing' || ttsStatus === 'paused' || ttsStatus === 'loading');
+      {/* Chapter Timeline Panel */}
+      <section className="panel">
+        <div className="panel-bar">
+          <h2 className="panel-bar-title">
+            {phase === 'departure' ? 'Departure' : 'Arrival'} Briefing Chapters
+          </h2>
+          <span className="mono" style={{ fontSize: 11.5, color: 'var(--text-3)' }}>
+            {chapters.length} CHAPTERS
+          </span>
+        </div>
 
-          return (
-            <article key={chapter.id} className={`chapter-item ${speaking ? 'speaking' : ''}`}>
-              <div
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  gap: 12,
-                  flexWrap: 'wrap',
-                }}
-              >
-                <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-                  <h3 style={{ margin: 0, fontSize: 15, fontWeight: 600 }}>{chapter.title}</h3>
-                  <span className="pill pill-accent">{chapter.badge}</span>
-                  {speaking && (
-                    <span className="pill pill-ok">{ttsStatus.toUpperCase()}</span>
-                  )}
-                </div>
-                <div style={{ display: 'flex', gap: 8 }}>
-                  <button
-                    type="button"
-                    className="btn btn-sm"
-                    disabled={missingCloudKey}
-                    onClick={() => onPlaySingleChapter(phase, idx)}
-                  >
-                    <Play size={12} />
-                    Play Section
-                  </button>
-                  <button
-                    type="button"
-                    className="btn btn-sm btn-ghost"
-                    disabled={missingCloudKey}
-                    onClick={() => onPlayAll(phase, idx)}
-                  >
-                    From Here
-                  </button>
-                </div>
-              </div>
+        <div>
+          {chapters.map((chapter, idx) => {
+            const speaking =
+              activePhasePlaying === phase &&
+              activeChapterIndex === idx &&
+              (ttsStatus === 'playing' || ttsStatus === 'paused' || ttsStatus === 'loading');
 
-              <p style={{ margin: 0, fontSize: 14, lineHeight: 1.65, color: 'var(--text-secondary)' }}>
-                {showPhoneticText ? chapter.spokenText : chapter.displayText}
-              </p>
-            </article>
-          );
-        })}
-      </div>
+            return (
+              <article key={chapter.id} className={`chapter-row ${speaking ? 'speaking' : ''}`}>
+                <div
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: 12,
+                    flexWrap: 'wrap',
+                  }}
+                >
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                    <h3 className="display" style={{ margin: 0, fontSize: 15, fontWeight: 700 }}>
+                      {chapter.title}
+                    </h3>
+                    <span className="tag tag-muted">{chapter.badge}</span>
+                    {speaking && <span className="tag tag-ok">{ttsStatus}</span>}
+                  </div>
+
+                  <div style={{ display: 'flex', gap: 8 }}>
+                    <button
+                      type="button"
+                      className="btn btn-sm"
+                      disabled={missingCloudKey}
+                      onClick={() => onPlaySingleChapter(phase, idx)}
+                    >
+                      <Play size={12} />
+                      Play
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-sm btn-ghost"
+                      disabled={missingCloudKey}
+                      onClick={() => onPlayAll(phase, idx)}
+                    >
+                      From Here
+                    </button>
+                  </div>
+                </div>
+
+                <p style={{ margin: 0, fontSize: 13.5, lineHeight: 1.65, color: 'var(--text-2)' }}>
+                  {showPhoneticText ? chapter.spokenText : chapter.displayText}
+                </p>
+              </article>
+            );
+          })}
+        </div>
+      </section>
     </div>
   );
 }

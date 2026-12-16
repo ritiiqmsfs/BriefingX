@@ -1,13 +1,4 @@
-import {
-  AlertTriangle,
-  ArrowRight,
-  CloudRain,
-  Compass,
-  Plane,
-  Scale,
-  ShieldAlert,
-  Volume2,
-} from 'lucide-react';
+import { ChevronRight, Volume2 } from 'lucide-react';
 import type {
   ArrivalMissedApproachPlan,
   DecodedAtis,
@@ -43,7 +34,90 @@ interface OverviewViewProps {
 function formatDuration(min: number): string {
   const h = Math.floor(min / 60);
   const m = min % 60;
-  return `${h}h ${String(m).padStart(2, '0')}m`;
+  return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
+}
+
+function VerticalFlightProfileSvg({
+  cruiseFl,
+  distanceNm,
+  eteMin,
+  sidIdent,
+  starIdent,
+}: {
+  cruiseFl: string;
+  distanceNm: number;
+  eteMin: number;
+  sidIdent: string;
+  starIdent: string;
+}) {
+  return (
+    <svg
+      viewBox="0 0 360 88"
+      width="100%"
+      height="88"
+      role="img"
+      aria-label="Vertical flight profile"
+      style={{ display: 'block', overflow: 'visible' }}
+    >
+      {/* Subtle altitude grid lines */}
+      <line x1="12" y1="22" x2="348" y2="22" stroke="var(--line)" strokeDasharray="3 4" />
+      <line x1="12" y1="68" x2="348" y2="68" stroke="var(--line-strong)" />
+
+      {/* Subtle area fill under flight trajectory */}
+      <path
+        d="M 18 68 L 88 22 L 268 22 L 342 68 Z"
+        fill="var(--accent-dim)"
+      />
+
+      {/* Trajectory polyline: Origin -> TOC -> TOD -> Destination */}
+      <polyline
+        points="18,68 88,22 268,22 342,68"
+        fill="none"
+        stroke="var(--accent)"
+        strokeWidth="2.2"
+        strokeLinejoin="miter"
+      />
+
+      {/* Nodes */}
+      <circle cx="18" cy="68" r="3.5" fill="var(--accent)" />
+      <circle cx="88" cy="22" r="3" fill="var(--bg-panel)" stroke="var(--accent)" strokeWidth="2" />
+      <circle cx="268" cy="22" r="3" fill="var(--bg-panel)" stroke="var(--accent)" strokeWidth="2" />
+      <circle cx="342" cy="68" r="3.5" fill="var(--accent)" />
+
+      {/* Technical labels */}
+      <text
+        x="178"
+        y="14"
+        textAnchor="middle"
+        fontSize="11"
+        fontWeight="700"
+        fontFamily="var(--font-mono)"
+        fill="var(--accent)"
+      >
+        {cruiseFl} · {distanceNm} NM · ETE {formatDuration(eteMin)}
+      </text>
+      <text
+        x="114"
+        y="40"
+        textAnchor="start"
+        fontSize="9.5"
+        fontFamily="var(--font-mono)"
+        fill="var(--text-3)"
+      >
+        TOC · {sidIdent}
+      </text>
+      <text
+        x="246"
+        y="40"
+        textAnchor="end"
+        fontSize="9.5"
+        fontFamily="var(--font-mono)"
+        fill="var(--text-3)"
+      >
+        TOD · {starIdent}
+      </text>
+    </svg>
+  );
 }
 
 export function OverviewView({
@@ -66,40 +140,34 @@ export function OverviewView({
   const atis = isDep ? depAtis : arrAtis;
   const activeRwy = isDep ? depRunway : arrRunway;
 
-  const alerts: string[] = [];
-  if (atis?.runwayMismatchWarning) alerts.push(atis.runwayMismatchWarning);
+  const warnings: string[] = [];
+  if (atis?.runwayMismatchWarning) warnings.push(atis.runwayMismatchWarning);
   if (isDep && eop.overweightLanding) {
-    alerts.push(
-      `Overweight early return: TOW exceeds Max LDW by ${eop.overweightMargin.toLocaleString()} ${flight.weights.unit}.`
+    warnings.push(
+      `Overweight early return: Est. TOW exceeds Max LDW by ${eop.overweightMargin.toLocaleString()} ${flight.weights.unit}.`
     );
   }
   for (const h of metar.highlights) {
-    if (h.level === 'warning') alerts.push(h.text);
+    if (h.level === 'warning') warnings.push(h.text);
   }
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
-      {/* Visual Route Hero Banner */}
-      <section className="card">
-        <div className="card-body" style={{ gap: 20 }}>
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 24 }}>
+      {/* Full-Width Architectural Hero Dispatch Band */}
+      <section className="hero-band">
+        <div className="hero-band-top">
           <div
             style={{
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'space-between',
-              gap: 16,
+              gap: 14,
               flexWrap: 'wrap',
             }}
           >
-            <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-              <span className="pill pill-accent" style={{ fontSize: 12.5 }}>
-                {flight.callsign}
-              </span>
-              <span className="pill pill-muted">
-                {flight.aircraftName} ({flight.aircraftIcao})
-              </span>
-              <span className="pill pill-muted">{flight.registration}</span>
-              {flight.isDemo && <span className="pill pill-warn">DEMO OFP</span>}
+            <div className="hero-eyebrow">
+              {isDep ? 'DEPARTURE DISPATCH' : 'ARRIVAL DISPATCH'} · {flight.aircraftName.toUpperCase()} ({flight.registration}) · AIRAC {flight.airac}
+              {flight.isDemo ? ' · DEMO OFP' : ''}
             </div>
             <div style={{ display: 'flex', gap: 8 }}>
               <button type="button" className="btn btn-sm" onClick={onOpenImport}>
@@ -107,206 +175,234 @@ export function OverviewView({
               </button>
               <button
                 type="button"
-                className="btn btn-sm btn-primary"
+                className="btn btn-sm btn-accent"
                 onClick={() => onPlayBriefing(phase)}
               >
                 <Volume2 size={14} />
-                Play {isDep ? 'Departure' : 'Arrival'} Audio
+                Play {isDep ? 'Departure' : 'Arrival'} Briefing
               </button>
             </div>
           </div>
 
-          {/* Visual Route Line */}
-          <div
-            style={{
-              display: 'grid',
-              gridTemplateColumns: 'minmax(0, 1fr) auto minmax(0, 1fr)',
-              alignItems: 'center',
-              gap: 16,
-              padding: '16px 18px',
-              background: 'var(--bg-subtle)',
-              borderRadius: 'var(--radius-md)',
-              border: '1px solid var(--border-light)',
-            }}
-          >
+          <div className="hero-route-row">
             <div>
-              <div className="stat-label">Origin · RWY {depRunway || '--'}</div>
-              <div className="mono" style={{ fontSize: 28, fontWeight: 700, lineHeight: 1.15 }}>
-                {flight.origin.icao}
+              <div className="hero-icao">{flight.origin.icao}</div>
+              <div className="hero-airport-name">{flight.origin.name}</div>
+              <div className="hero-rwy-line">
+                RWY {depRunway || '--'} · SID {flight.sid.ident}
               </div>
-              <div className="stat-sub">{flight.origin.name}</div>
             </div>
 
-            <div
-              style={{
-                display: 'flex',
-                flexDirection: 'column',
-                alignItems: 'center',
-                gap: 4,
-                padding: '0 10px',
-              }}
-            >
-              <div className="mono" style={{ fontSize: 12, fontWeight: 600, color: 'var(--accent)' }}>
-                {flight.cruiseFl} · {flight.routeDistanceNm} NM
-              </div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 6, color: 'var(--text-muted)' }}>
-                <span style={{ width: 28, height: 1, background: 'var(--border-default)' }} />
-                <Plane size={16} color="var(--accent)" />
-                <span style={{ width: 28, height: 1, background: 'var(--border-default)' }} />
-              </div>
-              <div className="stat-sub">{formatDuration(flight.estTimeEnrouteMin)} ETE</div>
-            </div>
+            <VerticalFlightProfileSvg
+              cruiseFl={flight.cruiseFl}
+              distanceNm={flight.routeDistanceNm}
+              eteMin={flight.estTimeEnrouteMin}
+              sidIdent={flight.sid.ident}
+              starIdent={flight.star.ident}
+            />
 
             <div style={{ textAlign: 'right' }}>
-              <div className="stat-label">Destination · RWY {arrRunway || '--'}</div>
-              <div className="mono" style={{ fontSize: 28, fontWeight: 700, lineHeight: 1.15 }}>
-                {flight.destination.icao}
+              <div className="hero-icao">{flight.destination.icao}</div>
+              <div className="hero-airport-name">{flight.destination.name}</div>
+              <div className="hero-rwy-line">
+                RWY {arrRunway || '--'} · STAR {flight.star.ident}
               </div>
-              <div className="stat-sub">{flight.destination.name}</div>
             </div>
           </div>
+        </div>
 
-          {alerts.length > 0 && (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-              {alerts.map((msg, i) => (
-                <div key={i} className="callout callout-warn">
-                  <AlertTriangle size={16} style={{ flexShrink: 0, marginTop: 2 }} />
-                  <span>{msg}</span>
-                </div>
-              ))}
-            </div>
-          )}
+        <div className="hero-telemetry-bar">
+          <div className="hero-tel-cell">
+            <span className="k-label">Callsign</span>
+            <span className="k-value" style={{ fontSize: 16 }}>
+              {flight.callsign}
+            </span>
+          </div>
+          <div className="hero-tel-cell">
+            <span className="k-label">Passengers</span>
+            <span className="k-value" style={{ fontSize: 16 }}>
+              {flight.weights.paxCount} PAX
+            </span>
+          </div>
+          <div className="hero-tel-cell">
+            <span className="k-label">Est. TOW</span>
+            <span className="k-value" style={{ fontSize: 16 }}>
+              {flight.weights.estTow.toLocaleString()} {flight.weights.unit}
+            </span>
+          </div>
+          <div className="hero-tel-cell">
+            <span className="k-label">Block Fuel</span>
+            <span className="k-value" style={{ fontSize: 16 }}>
+              {flight.fuel.blockFuel.toLocaleString()} {flight.fuel.unit}
+            </span>
+          </div>
+          <div className="hero-tel-cell">
+            <span className="k-label">Cost Index</span>
+            <span className="k-value" style={{ fontSize: 16 }}>
+              CI {flight.costIndex}
+            </span>
+          </div>
         </div>
       </section>
 
-      {/* 4 Clean Clickable Section Cards */}
-      <div className="grid-2">
-        <button
-          type="button"
-          className="card"
-          onClick={() => onNavigate('weather')}
-          style={{ textAlign: 'left', cursor: 'pointer', padding: 0 }}
-        >
-          <div className="card-header">
-            <span className="card-title">
-              <CloudRain size={17} color="var(--accent)" />
-              {isDep ? 'Departure' : 'Destination'} Weather & ATIS
-            </span>
-            <span className="pill pill-accent">{metar.flightCategory}</span>
-          </div>
-          <div className="card-body" style={{ gap: 10 }}>
-            <div style={{ fontSize: 14, fontWeight: 600 }}>
-              {metar.windSummary} · {metar.visibilitySummary}
+      {/* Active Threats / Advisories (flat left-border strips) */}
+      {warnings.length > 0 && (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+          {warnings.map((w, idx) => (
+            <div key={idx} className="notice notice-warn">
+              <span>{w}</span>
+              <span className="tag tag-warn">CAUTION</span>
             </div>
-            <div className="stat-sub">
-              {atis?.infoLetter
-                ? `ATIS Info ${atis.infoLetter} (${atis.infoPhonetic})`
-                : 'Live METAR decoded'}
-              {' · '}
-              QNH {metar.qnhHpa ?? '----'} hPa · OAT {metar.temperatureC ?? '--'}°C
-            </div>
-            <div style={{ fontSize: 12.5, color: 'var(--accent)', fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: 5 }}>
-              Open Wind Compass & METAR Decoder <ArrowRight size={14} />
-            </div>
-          </div>
-        </button>
+          ))}
+        </div>
+      )}
 
-        <button
-          type="button"
-          className="card"
-          onClick={() => onNavigate('procedures')}
-          style={{ textAlign: 'left', cursor: 'pointer', padding: 0 }}
-        >
-          <div className="card-header">
-            <span className="card-title">
-              <Compass size={17} color="var(--accent)" />
-              {isDep ? 'SID & Initial Routing' : 'STAR & Descent'}
-            </span>
-            <span className="pill pill-muted">
-              {isDep ? flight.sid.ident : flight.star.ident}
-            </span>
-          </div>
-          <div className="card-body" style={{ gap: 10 }}>
-            <div style={{ fontSize: 14, fontWeight: 600 }}>
-              RWY {activeRwy || '--'} ·{' '}
-              {isDep
-                ? `Init Climb ${flight.sid.initialClimbOrDescFt.toLocaleString()} ft`
-                : `Expected ${missed.expectedApproach}`}
-            </div>
-            <div className="stat-sub">
-              {isDep
-                ? `Exit ${flight.sid.transition} · MSA ${flight.sid.msaFt.toLocaleString()} ft · TA ${flight.origin.transitionAltFt.toLocaleString()} ft`
-                : `Entry ${flight.star.transition} · MSA ${flight.star.msaFt.toLocaleString()} ft · TRL ${flight.destination.transitionLevel}`}
-            </div>
-            <div style={{ fontSize: 12.5, color: 'var(--accent)', fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: 5 }}>
-              Inspect Waypoints & Constraints <ArrowRight size={14} />
-            </div>
-          </div>
-        </button>
+      {/* Structured Operational Briefing Ledger (replaces generic 2x2 SaaS cards) */}
+      <section className="panel">
+        <div className="panel-bar">
+          <h2 className="panel-bar-title">
+            {isDep ? 'Departure Briefing Checklist' : 'Arrival Briefing Checklist'}
+          </h2>
+          <span className="mono" style={{ fontSize: 11.5, color: 'var(--text-3)' }}>
+            SELECT SECTION TO INSPECT
+          </span>
+        </div>
 
-        <button
-          type="button"
-          className="card"
-          onClick={() => onNavigate('eop')}
-          style={{ textAlign: 'left', cursor: 'pointer', padding: 0 }}
-        >
-          <div className="card-header">
-            <span className="card-title">
-              <ShieldAlert size={17} color="var(--warn)" />
-              {isDep ? 'Engine Out Procedures (EOP)' : 'Missed Approach & OEI'}
-            </span>
-            <span className={`pill ${isDep && eop.overweightLanding ? 'pill-danger' : 'pill-warn'}`}>
-              {isDep
-                ? `EO ACCEL ${eop.eoAccelAltFt.toLocaleString()} FT`
-                : `MAA ${missed.missedApproachAltFt.toLocaleString()} FT`}
-            </span>
-          </div>
-          <div className="card-body" style={{ gap: 10 }}>
-            <div style={{ fontSize: 14, fontWeight: 600 }}>
-              {eop.familyLabel} SOP ({flight.aircraftIcao})
+        <div className="ledger" style={{ borderTop: 'none' }}>
+          <button
+            type="button"
+            className="ledger-row clickable"
+            onClick={() => onNavigate('weather')}
+          >
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                <span className="mono" style={{ fontSize: 12, color: 'var(--accent)', fontWeight: 700 }}>
+                  01
+                </span>
+                <strong className="display" style={{ fontSize: 15 }}>
+                  {isDep ? `Departure Weather & ATIS (${flight.origin.icao})` : `Destination Weather & ATIS (${flight.destination.icao})`}
+                </strong>
+                <span
+                  className={`tag ${
+                    metar.flightCategory === 'VFR'
+                      ? 'tag-ok'
+                      : metar.flightCategory === 'MVFR'
+                      ? 'tag-accent'
+                      : 'tag-warn'
+                  }`}
+                >
+                  {metar.flightCategory}
+                </span>
+              </div>
+              <span style={{ fontSize: 13, color: 'var(--text-2)', paddingLeft: 26 }}>
+                {metar.windSummary} · Vis {metar.visibilitySummary} · QNH {metar.qnhHpa ?? '----'} hPa
+                {atis?.infoLetter ? ` · ATIS Info ${atis.infoLetter} (${atis.infoPhonetic})` : ''}
+              </span>
             </div>
-            <div className="stat-sub">
-              {isDep
-                ? eop.overweightLanding
-                  ? 'Overweight Landing check required on early return'
-                  : 'Within Max Landing Weight for immediate return'
-                : `Min Diversion Fuel: ${missed.decisionFuel.toLocaleString()} ${flight.fuel.unit}`}
-            </div>
-            <div style={{ fontSize: 12.5, color: 'var(--accent)', fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: 5 }}>
-              Review Abnormal & EOSID Plan <ArrowRight size={14} />
-            </div>
-          </div>
-        </button>
+            <ChevronRight size={17} color="var(--text-3)" />
+          </button>
 
-        <button
-          type="button"
-          className="card"
-          onClick={() => onNavigate('weights')}
-          style={{ textAlign: 'left', cursor: 'pointer', padding: 0 }}
-        >
-          <div className="card-header">
-            <span className="card-title">
-              <Scale size={17} color="var(--ok)" />
-              Weights, Passengers & Fuel
-            </span>
-            <span className="pill pill-ok">{flight.weights.paxCount} PAX</span>
-          </div>
-          <div className="card-body" style={{ gap: 10 }}>
-            <div style={{ fontSize: 14, fontWeight: 600 }}>
-              TOW {flight.weights.estTow.toLocaleString()} {flight.weights.unit} · Block Fuel{' '}
-              {flight.fuel.blockFuel.toLocaleString()} {flight.fuel.unit}
+          <button
+            type="button"
+            className="ledger-row clickable"
+            onClick={() => onNavigate('procedures')}
+          >
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                <span className="mono" style={{ fontSize: 12, color: 'var(--accent)', fontWeight: 700 }}>
+                  02
+                </span>
+                <strong className="display" style={{ fontSize: 15 }}>
+                  {isDep ? `SID & Initial Routing — ${flight.sid.ident}` : `STAR & Descent — ${flight.star.ident}`}
+                </strong>
+                <span className="tag tag-muted">RWY {activeRwy || '--'}</span>
+              </div>
+              <span style={{ fontSize: 13, color: 'var(--text-2)', paddingLeft: 26 }}>
+                {isDep
+                  ? `Exit ${flight.sid.transition} · Init Climb ${flight.sid.initialClimbOrDescFt.toLocaleString()} ft · TA ${flight.origin.transitionAltFt.toLocaleString()} ft · MSA ${flight.sid.msaFt.toLocaleString()} ft`
+                  : `Entry ${flight.star.transition} · Expected ${missed.expectedApproach} · TRL ${flight.destination.transitionLevel} · MSA ${flight.star.msaFt.toLocaleString()} ft`}
+              </span>
             </div>
-            <div className="stat-sub">
-              ZFW {flight.weights.estZfw.toLocaleString()} · Est. LDW{' '}
-              {flight.weights.estLdw.toLocaleString()} · Payload{' '}
-              {flight.weights.payloadTotal.toLocaleString()} {flight.weights.unit}
+            <ChevronRight size={17} color="var(--text-3)" />
+          </button>
+
+          <button
+            type="button"
+            className="ledger-row clickable"
+            onClick={() => onNavigate('eop')}
+          >
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                <span className="mono" style={{ fontSize: 12, color: 'var(--accent)', fontWeight: 700 }}>
+                  03
+                </span>
+                <strong className="display" style={{ fontSize: 15 }}>
+                  {isDep ? 'Engine Out Procedures (EOP / EOSID)' : 'Missed Approach & OEI Go-Around'}
+                </strong>
+                <span className={`tag ${isDep && eop.overweightLanding ? 'tag-danger' : 'tag-warn'}`}>
+                  {isDep
+                    ? `EO ACCEL ${eop.eoAccelAltFt.toLocaleString()} FT`
+                    : `MAA ${missed.missedApproachAltFt.toLocaleString()} FT`}
+                </span>
+              </div>
+              <span style={{ fontSize: 13, color: 'var(--text-2)', paddingLeft: 26 }}>
+                {eop.familyLabel} SOP ({flight.aircraftIcao}) ·{' '}
+                {isDep
+                  ? eop.overweightLanding
+                    ? 'Overweight Landing procedure required on immediate return'
+                    : 'Within Max Landing Weight for immediate return'
+                  : `Min Diversion Fuel ${missed.decisionFuel.toLocaleString()} ${flight.fuel.unit}`}
+              </span>
             </div>
-            <div style={{ fontSize: 12.5, color: 'var(--accent)', fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: 5 }}>
-              View Loadsheet & Fuel Breakdown <ArrowRight size={14} />
+            <ChevronRight size={17} color="var(--text-3)" />
+          </button>
+
+          <button
+            type="button"
+            className="ledger-row clickable"
+            onClick={() => onNavigate('weights')}
+          >
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                <span className="mono" style={{ fontSize: 12, color: 'var(--accent)', fontWeight: 700 }}>
+                  04
+                </span>
+                <strong className="display" style={{ fontSize: 15 }}>
+                  Loadsheet — Weights, Passengers & Fuel
+                </strong>
+                <span className="tag tag-ok">{flight.weights.paxCount} PAX</span>
+              </div>
+              <span style={{ fontSize: 13, color: 'var(--text-2)', paddingLeft: 26 }}>
+                ZFW {flight.weights.estZfw.toLocaleString()} · TOW {flight.weights.estTow.toLocaleString()} · Est. LDW{' '}
+                {flight.weights.estLdw.toLocaleString()} · Block Fuel {flight.fuel.blockFuel.toLocaleString()} {flight.weights.unit}
+              </span>
             </div>
-          </div>
-        </button>
-      </div>
+            <ChevronRight size={17} color="var(--text-3)" />
+          </button>
+
+          <button
+            type="button"
+            className="ledger-row clickable"
+            onClick={() => onNavigate('spoken')}
+          >
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                <span className="mono" style={{ fontSize: 12, color: 'var(--accent)', fontWeight: 700 }}>
+                  05
+                </span>
+                <strong className="display" style={{ fontSize: 15 }}>
+                  Spoken Flight Deck Briefing (Text-to-Speech)
+                </strong>
+                <span className="tag tag-accent">AUDIO STUDIO</span>
+              </div>
+              <span style={{ fontSize: 13, color: 'var(--text-2)', paddingLeft: 26 }}>
+                5-chapter Standard Aviation English captain readout with aviation phonetics
+              </span>
+            </div>
+            <ChevronRight size={17} color="var(--text-3)" />
+          </button>
+        </div>
+      </section>
     </div>
   );
 }

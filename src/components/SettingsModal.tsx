@@ -1,4 +1,4 @@
-import { Cpu, Download, Key, Moon, Radio, RefreshCw, Sun, Volume2, X } from 'lucide-react';
+import { Download, Moon, RefreshCw, Sun, X } from 'lucide-react';
 import type { AppSettings, SimBridgeStatus, TtsProvider, UpdaterState } from '../types/aviation';
 
 interface SettingsModalProps {
@@ -26,71 +26,70 @@ export function SettingsModal({
 
   return (
     <div
-      className="modal-overlay"
+      className="modal-scrim"
       onClick={onClose}
       role="dialog"
       aria-modal="true"
       aria-label="BriefingX Settings"
     >
-      <div className="modal-box" onClick={(e) => e.stopPropagation()}>
-        <div className="modal-header">
+      <div className="modal-window" onClick={(e) => e.stopPropagation()}>
+        <div className="modal-head">
           <div>
-            <h2 className="card-title">
-              <Key size={17} color="var(--accent)" />
-              Settings, API Keys & Auto-Updates
+            <h2 className="panel-bar-title" style={{ fontSize: 16 }}>
+              Settings, API Keys & Updates
             </h2>
-            <div className="card-desc">
-              Saved locally on your machine — never shared with third parties
+            <div style={{ fontSize: 12.5, color: 'var(--text-2)', marginTop: 3 }}>
+              Stored locally on your machine — never shared with third parties
             </div>
           </div>
           <button
             type="button"
-            className="btn btn-ghost btn-icon"
+            className="btn btn-ghost btn-sm"
             onClick={onClose}
             aria-label="Close"
           >
-            <X size={17} />
+            <X size={16} />
           </button>
         </div>
 
         <div className="modal-body">
-          {/* Appearance & Simulator */}
-          <div className="grid-2">
+          {/* Theme & Simulator */}
+          <div className="split-2">
             <div className="field">
-              <span className="field-label">Appearance</span>
-              <div className="segmented">
+              <span className="field-label">Theme</span>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
                 <button
                   type="button"
-                  className={settings.theme === 'light' ? 'active' : ''}
-                  onClick={() => onUpdateSettings({ theme: 'light' })}
+                  className={`btn btn-sm ${settings.theme === 'dark' ? 'btn-accent' : ''}`}
+                  onClick={() => onUpdateSettings({ theme: 'dark' })}
                 >
-                  <Sun size={14} />
-                  Bright
+                  <Moon size={13} />
+                  Dark
                 </button>
                 <button
                   type="button"
-                  className={settings.theme === 'dark' ? 'active' : ''}
-                  onClick={() => onUpdateSettings({ theme: 'dark' })}
+                  className={`btn btn-sm ${settings.theme === 'light' ? 'btn-accent' : ''}`}
+                  onClick={() => onUpdateSettings({ theme: 'light' })}
                 >
-                  <Moon size={14} />
-                  Dark
+                  <Sun size={13} />
+                  Bright
                 </button>
               </div>
             </div>
 
             <div className="field">
               <span className="field-label">Target Simulator</span>
-              <div className="segmented">
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
                 <button
                   type="button"
-                  className={settings.simTarget === 'MSFS2024' ? 'active' : ''}
+                  className={`btn btn-sm ${settings.simTarget === 'MSFS2024' ? 'btn-accent' : ''}`}
                   onClick={() => onUpdateSettings({ simTarget: 'MSFS2024' })}
                 >
                   MSFS 2024
                 </button>
                 <button
                   type="button"
-                  className={settings.simTarget === 'XPLANE12' ? 'active' : ''}
+                  className={`btn btn-sm ${settings.simTarget === 'XPLANE12' ? 'btn-accent' : ''}`}
                   onClick={() => onUpdateSettings({ simTarget: 'XPLANE12' })}
                 >
                   X-Plane 12
@@ -99,14 +98,11 @@ export function SettingsModal({
             </div>
           </div>
 
-          <div className="divider" />
+          <div className="rule" />
 
-          {/* Weather & ATIS Integrations */}
+          {/* Weather & ATIS Keys */}
           <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-            <div className="card-title" style={{ fontSize: 14 }}>
-              <Radio size={15} color="var(--warn)" />
-              Weather & ATIS Keys
-            </div>
+            <span className="panel-bar-title">Weather & ATIS Credentials</span>
 
             <div className="field">
               <label className="field-label" htmlFor="set-si-key">
@@ -118,50 +114,49 @@ export function SettingsModal({
                 className="input mono"
                 value={settings.sayIntentionsApiKey}
                 onChange={(e) => onUpdateSettings({ sayIntentionsApiKey: e.target.value })}
-                placeholder="Found in SayIntentions.AI Pilot Portal → Account"
+                placeholder="Pilot Portal → Account"
               />
             </div>
 
-            <div className="field">
-              <label className="field-label" htmlFor="set-atisrelay-key">
-                ATIS Relay API Key (Optional)
-              </label>
-              <input
-                id="set-atisrelay-key"
-                type="password"
-                className="input mono"
-                value={settings.atisRelayApiKey}
-                onChange={(e) => onUpdateSettings({ atisRelayApiKey: e.target.value })}
-                placeholder="Optional X-Api-Key for extended global D-ATIS"
-              />
-            </div>
+            <div className="split-2">
+              <div className="field">
+                <label className="field-label" htmlFor="set-atisrelay-key">
+                  ATIS Relay Key (Optional)
+                </label>
+                <input
+                  id="set-atisrelay-key"
+                  type="password"
+                  className="input mono"
+                  value={settings.atisRelayApiKey}
+                  onChange={(e) => onUpdateSettings({ atisRelayApiKey: e.target.value })}
+                  placeholder="Optional X-Api-Key"
+                />
+              </div>
 
-            <div className="field">
-              <label className="field-label" htmlFor="set-batc-path">
-                BeyondATC Player.log Path (Optional — Windows Desktop)
-              </label>
-              <input
-                id="set-batc-path"
-                className="input mono"
-                value={settings.beyondAtcLogPath}
-                onChange={(e) => onUpdateSettings({ beyondAtcLogPath: e.target.value })}
-                placeholder="Leave blank to auto-detect on Windows"
-              />
+              <div className="field">
+                <label className="field-label" htmlFor="set-batc-path">
+                  BeyondATC Player.log Path
+                </label>
+                <input
+                  id="set-batc-path"
+                  className="input mono"
+                  value={settings.beyondAtcLogPath}
+                  onChange={(e) => onUpdateSettings({ beyondAtcLogPath: e.target.value })}
+                  placeholder="Auto-detect on Windows"
+                />
+              </div>
             </div>
           </div>
 
-          <div className="divider" />
+          <div className="rule" />
 
-          {/* TTS Providers */}
+          {/* TTS Keys */}
           <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-            <div className="card-title" style={{ fontSize: 14 }}>
-              <Volume2 size={15} color="var(--accent)" />
-              Text-to-Speech (TTS) Providers
-            </div>
+            <span className="panel-bar-title">Text-to-Speech (TTS)</span>
 
             <div className="field">
               <label className="field-label" htmlFor="set-tts-provider">
-                Active TTS Engine
+                Active Engine
               </label>
               <select
                 id="set-tts-provider"
@@ -169,13 +164,13 @@ export function SettingsModal({
                 value={settings.ttsProvider}
                 onChange={(e) => onUpdateSettings({ ttsProvider: e.target.value as TtsProvider })}
               >
-                <option value="browser">Browser Web Speech API (Free · Default)</option>
-                <option value="openai">OpenAI TTS (Cloud AI Voice)</option>
-                <option value="elevenlabs">ElevenLabs (Cloud AI Voice)</option>
+                <option value="browser">Browser Web Speech API (Free)</option>
+                <option value="openai">OpenAI TTS (Cloud AI)</option>
+                <option value="elevenlabs">ElevenLabs (Cloud AI)</option>
               </select>
             </div>
 
-            <div className="grid-2">
+            <div className="split-2">
               <div className="field">
                 <label className="field-label" htmlFor="set-openai-key">
                   OpenAI API Key
@@ -206,7 +201,7 @@ export function SettingsModal({
               </div>
             </div>
 
-            <div className="grid-2">
+            <div className="split-2">
               <div className="field">
                 <label className="field-label" htmlFor="set-el-key">
                   ElevenLabs API Key
@@ -235,26 +230,17 @@ export function SettingsModal({
             </div>
           </div>
 
-          <div className="divider" />
+          <div className="rule" />
 
           {/* Auto-Updater */}
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-            <div
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                gap: 10,
-                flexWrap: 'wrap',
-              }}
-            >
-              <div className="card-title" style={{ fontSize: 14 }}>
-                <Download size={15} color="var(--accent)" />
-                Auto-Updates
-                <span className="pill pill-muted">v{updaterState?.currentVersion || '1.0.1'}</span>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                <span className="panel-bar-title">Auto-Updates</span>
+                <span className="tag tag-muted">v{updaterState?.currentVersion || '1.0.2'}</span>
               </div>
               {updaterState?.status === 'downloaded' ? (
-                <button type="button" className="btn btn-sm btn-primary" onClick={onInstallUpdate}>
+                <button type="button" className="btn btn-sm btn-accent" onClick={onInstallUpdate}>
                   <Download size={13} />
                   Restart & Install v{updaterState.availableVersion}
                 </button>
@@ -278,16 +264,13 @@ export function SettingsModal({
               )}
             </div>
 
-            <div className="stat-tile">
-              <span className="stat-label">Status ({updaterState?.status || 'ready'})</span>
-              <span style={{ fontSize: 13 }}>
-                {updaterState?.message ||
-                  'Checks GitHub Releases automatically on launch and every 4 hours.'}
-              </span>
+            <div className="raw-block" style={{ fontFamily: 'var(--font-sans)', fontSize: 13 }}>
+              {updaterState?.message ||
+                'Checks GitHub Releases automatically on launch and every 4 hours.'}
               {updaterState?.status === 'downloading' && (
-                <div className="meter-track" style={{ marginTop: 6 }}>
+                <div className="bar-track" style={{ marginTop: 8 }}>
                   <div
-                    className="meter-fill"
+                    className="bar-fill"
                     style={{
                       width: `${updaterState.progressPercent}%`,
                       background: 'var(--accent)',
@@ -296,32 +279,21 @@ export function SettingsModal({
                 </div>
               )}
             </div>
-          </div>
 
-          {/* Sim Bridge summary */}
-          <div className="grid-2" style={{ gap: 10 }}>
-            <div className="stat-tile">
-              <span className="stat-label">
-                <Cpu size={11} style={{ verticalAlign: 'middle', marginRight: 4 }} />
-                MSFS 2024 Bridge
-              </span>
-              <span style={{ fontSize: 12.5, fontWeight: 600 }}>
-                {simBridge?.msfs2024.protocol || 'SimConnect (Windows)'}
-              </span>
-            </div>
-            <div className="stat-tile">
-              <span className="stat-label">
-                <Cpu size={11} style={{ verticalAlign: 'middle', marginRight: 4 }} />
-                X-Plane 12 Bridge
-              </span>
-              <span style={{ fontSize: 12.5, fontWeight: 600 }}>
-                {simBridge?.xplane12.protocol || 'UDP Port 49000'}
-              </span>
+            <div className="split-2">
+              <div className="raw-block" style={{ fontSize: 12 }}>
+                <div className="k-label">MSFS 2024 Bridge</div>
+                <div>{simBridge?.msfs2024.protocol || 'SimConnect (Windows)'}</div>
+              </div>
+              <div className="raw-block" style={{ fontSize: 12 }}>
+                <div className="k-label">X-Plane 12 Bridge</div>
+                <div>{simBridge?.xplane12.protocol || 'UDP Port 49000'}</div>
+              </div>
             </div>
           </div>
 
           <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
-            <button type="button" className="btn btn-primary" onClick={onClose}>
+            <button type="button" className="btn btn-accent" onClick={onClose}>
               Done
             </button>
           </div>
