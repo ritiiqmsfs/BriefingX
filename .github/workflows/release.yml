@@ -38,16 +38,27 @@ jobs:
       - name: Type-check and build frontend
         run: npm run build
 
-      - name: Build & Publish Windows NSIS Auto-Update Installer
+      - name: Build Windows NSIS Auto-Update Installer
+        shell: pwsh
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: false
+        run: npx electron-builder --win --x64 --publish never
+
+      - name: Publish Single Atomic GitHub Release (exe + blockmap + latest.yml)
+        if: github.event_name == 'push' || inputs.publish == 'true'
         shell: pwsh
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          CSC_IDENTITY_AUTO_DISCOVERY: false
         run: |
-          if ("${{ github.event_name }}" -eq "push" -or "${{ inputs.publish }}" -eq "true") {
-            npx electron-builder --win --x64 --publish always
+          $version = (Get-Content package.json | ConvertFrom-Json).version
+          $tag = if ("${{ github.ref_type }}" -eq "tag") { "${{ github.ref_name }}" } else { "v$version" }
+          $files = @(Get-ChildItem -Path release -Include *.exe,*.blockmap,latest.yml -Recurse | Select-Object -ExpandProperty FullName)
+          gh release view $tag 2>$null
+          if ($LASTEXITCODE -ne 0) {
+            gh release create $tag @files --title "BriefingX $tag" --generate-notes --latest
           } else {
-            npx electron-builder --win --x64 --publish never
+            gh release upload $tag @files --clobber
+            gh release edit $tag --draft=false --latest
           }
 
       - name: Upload installer artifact to workflow run
