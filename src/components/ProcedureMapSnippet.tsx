@@ -289,7 +289,7 @@ export function ProcedureMapSnippet({
                 <text x="58" y="16" textAnchor="middle" fontSize="9" fontFamily="var(--font-mono)" fill="var(--text-3)">
                   SECTOR MSA
                 </text>
-                <text x="58" y="34" textAnchor="middle" fontSize="14" fontFamily="var(--font-mono)" fontWeight="800" fill="var(--accent)">
+                <text x="58" y="34" textAnchor="middle" fontSize="14" fontFamily="var(--font-mono)" fontWeight="700" fill="var(--accent)">
                   {procedure.msaFt.toLocaleString()} FT
                 </text>
               </g>
@@ -369,7 +369,7 @@ export function ProcedureMapSnippet({
                   textAnchor="middle"
                   fontSize="11"
                   fontFamily="var(--font-mono)"
-                  fontWeight="800"
+                  fontWeight="700"
                   fill="var(--accent)"
                 >
                   {airport.icao}
@@ -444,7 +444,7 @@ export function ProcedureMapSnippet({
                         y="13"
                         fontSize="10.5"
                         fontFamily="var(--font-mono)"
-                        fontWeight="800"
+                        fontWeight="700"
                         fill="var(--text)"
                       >
                         {fix.ident}
@@ -501,16 +501,15 @@ export function ProcedureMapSnippet({
             flexWrap: 'wrap',
             gap: 12,
             marginTop: 10,
-            fontSize: 11.5,
+            fontSize: 12,
             color: 'var(--text-3)',
           }}
-          className="mono"
         >
           <span>
-            ALT CONSTRAINTS: <u style={{ textDecorationColor: strokeColor }}>UNDERBAR</u> = AT OR ABOVE ·{' '}
-            <span style={{ borderTop: `1.5px solid ${strokeColor}`, paddingTop: 1 }}>OVERBAR</span> = AT OR BELOW · BOTH = AT
+            Alt constraints: <u style={{ textDecorationColor: strokeColor }}>Underbar</u> = At or Above ·{' '}
+            <span style={{ borderTop: `1.5px solid ${strokeColor}`, paddingTop: 1 }}>Overbar</span> = At or Below · Both = Exact
           </span>
-          <span>CLICK ANY FIX TO HIGHLIGHT IN TABLE BELOW</span>
+          <span>Click any waypoint to highlight in table</span>
         </div>
       </div>
     </section>

@@ -5,8 +5,6 @@ contextBridge.exposeInMainWorld('briefingX', {
   platform: process.platform,
   fetchSimbrief: (params) => ipcRenderer.invoke('briefingx:fetchSimbrief', params),
   fetchWeatherAtis: (params) => ipcRenderer.invoke('briefingx:fetchWeatherAtis', params),
-  synthesizeOpenAITts: (params) => ipcRenderer.invoke('briefingx:synthesizeOpenAITts', params),
-  synthesizeElevenLabsTts: (params) => ipcRenderer.invoke('briefingx:synthesizeElevenLabsTts', params),
   getSimBridgeStatus: () => ipcRenderer.invoke('briefingx:getSimBridgeStatus'),
   probeXPlane: () => ipcRenderer.invoke('briefingx:probeXPlane'),
   getUpdaterState: () => ipcRenderer.invoke('briefingx:getUpdaterState'),

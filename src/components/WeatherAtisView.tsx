@@ -26,9 +26,6 @@ interface WeatherAtisViewProps {
   tafRaw: string;
   isLoading: boolean;
   onRefresh: () => void;
-  manualMetar: string;
-  manualAtis: string;
-  onManualOverride: (metar: string, atis: string) => void;
   settings: AppSettings;
   onSelectSource: (source: WeatherSourceId) => void;
   onOpenSettings: () => void;
@@ -54,22 +51,10 @@ const SOURCES: { id: WeatherSourceId; name: string; tag: string; desc: string }[
     desc: 'Active IVAO Whazzup v2 ATC ATIS + live METAR/TAF.',
   },
   {
-    id: 'beyondatc',
-    name: 'BeyondATC',
-    tag: 'LOG / PASTE',
-    desc: 'Same NOAA/VATSIM METAR pipeline + Windows Player.log scan + paste override.',
-  },
-  {
     id: 'sayintentions',
     name: 'SayIntentions.AI',
     tag: 'WX API',
     desc: 'Official SayIntentions.AI Weather API using your Pilot API Key.',
-  },
-  {
-    id: 'manual',
-    name: 'Manual',
-    tag: 'CUSTOM',
-    desc: 'Decode pasted METAR & ATIS text without overwriting from live networks.',
   },
 ];
 
@@ -100,9 +85,6 @@ export function WeatherAtisView({
   tafRaw,
   isLoading,
   onRefresh,
-  manualMetar,
-  manualAtis,
-  onManualOverride,
   settings,
   onSelectSource,
   onOpenSettings,
@@ -110,8 +92,6 @@ export function WeatherAtisView({
   const [subTab, setSubTab] = useState<'brief' | 'sources'>('brief');
   const [selectedTokIdx, setSelectedTokIdx] = useState<number | null>(null);
   const [showFullTable, setShowFullTable] = useState(false);
-  const [draftMetar, setDraftMetar] = useState(manualMetar);
-  const [draftAtis, setDraftAtis] = useState(manualAtis);
   const [probeIcao, setProbeIcao] = useState('KJFK');
   const [probeLoading, setProbeLoading] = useState(false);
   const [probeResult, setProbeResult] = useState<WeatherAtisResult | null>(null);
@@ -121,12 +101,6 @@ export function WeatherAtisView({
       ? metar.tokens[selectedTokIdx]
       : null;
 
-  const openSources = () => {
-    setDraftMetar(manualMetar || metar.raw);
-    setDraftAtis(manualAtis || atis?.raw || '');
-    setSubTab('sources');
-  };
-
   const handleProbe = async (e: React.FormEvent) => {
     e.preventDefault();
     const clean = probeIcao.trim().toUpperCase();
@@ -135,10 +109,9 @@ export function WeatherAtisView({
     try {
       const res = await fetchWeatherAndAtis({
         icao: clean,
-        source: settings.weatherSource === 'manual' ? 'realworld' : settings.weatherSource,
+        source: settings.weatherSource,
         sayIntentionsKey: settings.sayIntentionsApiKey,
         atisRelayKey: settings.atisRelayApiKey,
-        beyondAtcLogPath: settings.beyondAtcLogPath,
       });
       setProbeResult(res);
     } catch {
@@ -196,9 +169,9 @@ export function WeatherAtisView({
         <button
           type="button"
           className={`subtab ${subTab === 'sources' ? 'active' : ''}`}
-          onClick={openSources}
+          onClick={() => setSubTab('sources')}
         >
-          Weather Sources & Manual Paste
+          Weather Sources & Lookup
         </button>
       </div>
 
@@ -223,51 +196,51 @@ export function WeatherAtisView({
 
           {/* 4-Cell Flat Weather Telemetry Band */}
           <div className="split-4">
-              <div className="grid-cell">
-                <span className="k-label">Visibility & WX</span>
-                <span className="k-value" style={{ fontSize: 16 }}>
-                  {metar.visibilitySummary}
-                </span>
-                <span className="k-note">
-                  {metar.weatherPhenomena.join(', ') || (metar.isCavok ? 'CAVOK' : 'No sig WX')}
-                </span>
-              </div>
-              <div className="grid-cell">
-                <span className="k-label">Clouds & Ceiling</span>
-                <span className="k-value" style={{ fontSize: 16 }}>
-                  {metar.ceilingFt !== null
-                    ? `${metar.ceilingFt.toLocaleString()} ft`
-                    : metar.isCavok
-                    ? 'CAVOK'
-                    : 'No Ceiling'}
-                </span>
-                <span className="k-note">
-                  {metar.cloudLayers.length > 0
-                    ? metar.cloudLayers.map((c) => `${c.code} ${c.baseFt ?? ''}${c.type || ''}`).join(' · ')
-                    : 'Clear / NSC'}
-                </span>
-              </div>
-              <div className="grid-cell">
-                <span className="k-label">Pressure</span>
-                <span className="k-value" style={{ fontSize: 16 }}>
-                  {metar.qnhHpa ? `QNH ${metar.qnhHpa}` : '----'}
-                </span>
-                <span className="k-note">
-                  {metar.altimeterInHg ? `${metar.altimeterInHg.toFixed(2)} inHg` : 'Set below TA'}
-                </span>
-              </div>
-              <div className="grid-cell">
-                <span className="k-label">OAT / Dewpoint</span>
-                <span className="k-value" style={{ fontSize: 16 }}>
-                  {metar.temperatureC !== null
-                    ? `${metar.temperatureC}° / ${metar.dewpointC ?? '--'}°C`
-                    : '-- / --'}
-                </span>
-                <span className="k-note">
-                  {metar.icingRisk ? 'Anti-Ice advised' : 'No icing risk'}
-                </span>
-              </div>
+            <div className="grid-cell">
+              <span className="k-label">Visibility & WX</span>
+              <span className="k-value" style={{ fontSize: 16 }}>
+                {metar.visibilitySummary}
+              </span>
+              <span className="k-note">
+                {metar.weatherPhenomena.join(', ') || (metar.isCavok ? 'CAVOK' : 'No sig WX')}
+              </span>
             </div>
+            <div className="grid-cell">
+              <span className="k-label">Clouds & Ceiling</span>
+              <span className="k-value" style={{ fontSize: 16 }}>
+                {metar.ceilingFt !== null
+                  ? `${metar.ceilingFt.toLocaleString()} ft`
+                  : metar.isCavok
+                  ? 'CAVOK'
+                  : 'No Ceiling'}
+              </span>
+              <span className="k-note">
+                {metar.cloudLayers.length > 0
+                  ? metar.cloudLayers.map((c) => `${c.code} ${c.baseFt ?? ''}${c.type || ''}`).join(' · ')
+                  : 'Clear / NSC'}
+              </span>
+            </div>
+            <div className="grid-cell">
+              <span className="k-label">Pressure</span>
+              <span className="k-value" style={{ fontSize: 16 }}>
+                {metar.qnhHpa ? `QNH ${metar.qnhHpa}` : '----'}
+              </span>
+              <span className="k-note">
+                {metar.altimeterInHg ? `${metar.altimeterInHg.toFixed(2)} inHg` : 'Set below TA'}
+              </span>
+            </div>
+            <div className="grid-cell">
+              <span className="k-label">OAT / Dewpoint</span>
+              <span className="k-value" style={{ fontSize: 16 }}>
+                {metar.temperatureC !== null
+                  ? `${metar.temperatureC}° / ${metar.dewpointC ?? '--'}°C`
+                  : '-- / --'}
+              </span>
+              <span className="k-note">
+                {metar.icingRisk ? 'Anti-Ice advised' : 'No icing risk'}
+              </span>
+            </div>
+          </div>
 
           {metar.highlights.map((h, i) => (
             <div
@@ -313,10 +286,10 @@ export function WeatherAtisView({
                         : ''
                     }`}
                   >
-                    <span className="mono" style={{ fontSize: 12.5, fontWeight: 700 }}>
+                    <span className="mono" style={{ fontSize: 12.5, fontWeight: 600 }}>
                       {tok.raw}
                     </span>
-                    <span style={{ fontSize: 10, color: 'var(--text-3)' }}>{tok.label}</span>
+                    <span style={{ fontSize: 10.5, color: 'var(--text-3)' }}>{tok.label}</span>
                   </button>
                 ))}
               </div>
@@ -345,7 +318,7 @@ export function WeatherAtisView({
                     <tbody>
                       {metar.tokens.map((tok, idx) => (
                         <tr key={idx}>
-                          <td className="mono" style={{ fontWeight: 700, color: 'var(--accent)' }}>
+                          <td className="mono" style={{ fontWeight: 600, color: 'var(--accent)' }}>
                             {tok.raw}
                           </td>
                           <td style={{ fontWeight: 600 }}>{tok.label}</td>
@@ -379,8 +352,8 @@ export function WeatherAtisView({
                   </span>
                 )}
               </div>
-              <button type="button" className="btn btn-sm" onClick={openSources}>
-                Switch Source / Paste
+              <button type="button" className="btn btn-sm" onClick={() => setSubTab('sources')}>
+                Switch Source
               </button>
             </div>
 
@@ -440,14 +413,14 @@ export function WeatherAtisView({
               <div className="panel-pad">
                 <div style={{ fontSize: 13.5, color: 'var(--text-2)' }}>
                   {weatherFeed?.note ||
-                    `No live ATIS broadcast active for ${icao}. Switch to Weather Sources & Manual Paste to select VATSIM, IVAO, SayIntentions.AI or paste BeyondATC ATIS text.`}
+                    `No live ATIS broadcast active for ${icao}. Switch to Weather Sources to select Real World, VATSIM, IVAO, or SayIntentions.AI.`}
                 </div>
               </div>
             )}
           </section>
         </>
       ) : (
-        /* Sub-Tab 2: Weather Sources + Manual Paste + Station Lookup */
+        /* Sub-Tab 2: Weather Sources (4 Clean Sources) + Station Lookup */
         <>
           <section className="panel">
             <div className="panel-bar">
@@ -467,10 +440,15 @@ export function WeatherAtisView({
                       className={`source-tile ${active ? 'active' : ''}`}
                       onClick={() => onSelectSource(src.id)}
                     >
-                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
-                        <strong className="display" style={{ fontSize: 14 }}>
-                          {src.name}
-                        </strong>
+                      <div
+                        style={{
+                          display: 'flex',
+                          justifyContent: 'space-between',
+                          alignItems: 'center',
+                          gap: 8,
+                        }}
+                      >
+                        <strong style={{ fontSize: 14, fontWeight: 600 }}>{src.name}</strong>
                         <span className={`tag ${active ? 'tag-accent' : 'tag-muted'}`}>
                           {active ? 'ACTIVE' : src.tag}
                         </span>
@@ -479,64 +457,6 @@ export function WeatherAtisView({
                     </button>
                   );
                 })}
-              </div>
-            </div>
-          </section>
-
-          <section className="panel">
-            <div className="panel-bar">
-              <h2 className="panel-bar-title">Manual / BeyondATC Override — {icao}</h2>
-            </div>
-            <div className="panel-pad" style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-              <div className="split-2">
-                <div className="field">
-                  <label className="field-label" htmlFor="override-metar">
-                    Custom METAR
-                  </label>
-                  <textarea
-                    id="override-metar"
-                    className="textarea"
-                    value={draftMetar}
-                    onChange={(e) => setDraftMetar(e.target.value)}
-                    placeholder="EDDF 161050Z 21014G23KT 4500 -RA BKN014 06/05 Q1008 NOSIG"
-                  />
-                </div>
-                <div className="field">
-                  <label className="field-label" htmlFor="override-atis">
-                    Custom ATIS Broadcast
-                  </label>
-                  <textarea
-                    id="override-atis"
-                    className="textarea"
-                    value={draftAtis}
-                    onChange={(e) => setDraftAtis(e.target.value)}
-                    placeholder="FRANKFURT INFO KILO 1050Z. DEP RWY 25C, ARR RWY 25L..."
-                  />
-                </div>
-              </div>
-              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
-                <button
-                  type="button"
-                  className="btn"
-                  onClick={() => {
-                    setDraftMetar('');
-                    setDraftAtis('');
-                    onManualOverride('', '');
-                    setSubTab('brief');
-                  }}
-                >
-                  Reset to Live
-                </button>
-                <button
-                  type="button"
-                  className="btn btn-accent"
-                  onClick={() => {
-                    onManualOverride(draftMetar.trim(), draftAtis.trim());
-                    setSubTab('brief');
-                  }}
-                >
-                  Apply & Decode
-                </button>
               </div>
             </div>
           </section>

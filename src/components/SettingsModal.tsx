@@ -1,5 +1,5 @@
 import { Download, Moon, RefreshCw, Sun, X } from 'lucide-react';
-import type { AppSettings, SimBridgeStatus, TtsProvider, UpdaterState } from '../types/aviation';
+import type { AppSettings, SimBridgeStatus, UpdaterState } from '../types/aviation';
 
 interface SettingsModalProps {
   open: boolean;
@@ -35,10 +35,10 @@ export function SettingsModal({
       <div className="modal-window" onClick={(e) => e.stopPropagation()}>
         <div className="modal-head">
           <div>
-            <h2 className="panel-bar-title" style={{ fontSize: 16 }}>
-              Settings, API Keys & Updates
+            <h2 className="panel-bar-title" style={{ fontSize: 15 }}>
+              Settings, Credentials & Updates
             </h2>
-            <div style={{ fontSize: 12.5, color: 'var(--text-2)', marginTop: 3 }}>
+            <div style={{ fontSize: 13, color: 'var(--text-2)', marginTop: 3 }}>
               Stored locally on your machine — never shared with third parties
             </div>
           </div>
@@ -100,25 +100,47 @@ export function SettingsModal({
 
           <div className="rule" />
 
+          {/* SimBrief Auto-Fetch Account */}
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+            <span className="panel-bar-title">SimBrief Dispatch Account</span>
+            <div className="field">
+              <label className="field-label" htmlFor="set-simbrief-user">
+                SimBrief Username or Pilot ID
+              </label>
+              <input
+                id="set-simbrief-user"
+                className="input"
+                value={settings.simbriefUsername}
+                onChange={(e) => onUpdateSettings({ simbriefUsername: e.target.value })}
+                placeholder="e.g. your_username or 123456"
+              />
+              <span className="field-hint">
+                Automatically fetched on startup to load your latest SimBrief OFP.
+              </span>
+            </div>
+          </div>
+
+          <div className="rule" />
+
           {/* Weather & ATIS Keys */}
           <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
             <span className="panel-bar-title">Weather & ATIS Credentials</span>
 
-            <div className="field">
-              <label className="field-label" htmlFor="set-si-key">
-                SayIntentions.AI Pilot API Key (Optional)
-              </label>
-              <input
-                id="set-si-key"
-                type="password"
-                className="input mono"
-                value={settings.sayIntentionsApiKey}
-                onChange={(e) => onUpdateSettings({ sayIntentionsApiKey: e.target.value })}
-                placeholder="Pilot Portal → Account"
-              />
-            </div>
-
             <div className="split-2">
+              <div className="field">
+                <label className="field-label" htmlFor="set-si-key">
+                  SayIntentions.AI API Key (Optional)
+                </label>
+                <input
+                  id="set-si-key"
+                  type="password"
+                  className="input mono"
+                  value={settings.sayIntentionsApiKey}
+                  onChange={(e) => onUpdateSettings({ sayIntentionsApiKey: e.target.value })}
+                  placeholder="Pilot Portal → Account"
+                />
+              </div>
+
               <div className="field">
                 <label className="field-label" htmlFor="set-atisrelay-key">
                   ATIS Relay Key (Optional)
@@ -132,101 +154,6 @@ export function SettingsModal({
                   placeholder="Optional X-Api-Key"
                 />
               </div>
-
-              <div className="field">
-                <label className="field-label" htmlFor="set-batc-path">
-                  BeyondATC Player.log Path
-                </label>
-                <input
-                  id="set-batc-path"
-                  className="input mono"
-                  value={settings.beyondAtcLogPath}
-                  onChange={(e) => onUpdateSettings({ beyondAtcLogPath: e.target.value })}
-                  placeholder="Auto-detect on Windows"
-                />
-              </div>
-            </div>
-          </div>
-
-          <div className="rule" />
-
-          {/* TTS Keys */}
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-            <span className="panel-bar-title">Text-to-Speech (TTS)</span>
-
-            <div className="field">
-              <label className="field-label" htmlFor="set-tts-provider">
-                Active Engine
-              </label>
-              <select
-                id="set-tts-provider"
-                className="select"
-                value={settings.ttsProvider}
-                onChange={(e) => onUpdateSettings({ ttsProvider: e.target.value as TtsProvider })}
-              >
-                <option value="browser">Browser Web Speech API (Free)</option>
-                <option value="openai">OpenAI TTS (Cloud AI)</option>
-                <option value="elevenlabs">ElevenLabs (Cloud AI)</option>
-              </select>
-            </div>
-
-            <div className="split-2">
-              <div className="field">
-                <label className="field-label" htmlFor="set-openai-key">
-                  OpenAI API Key
-                </label>
-                <input
-                  id="set-openai-key"
-                  type="password"
-                  className="input mono"
-                  value={settings.openaiApiKey}
-                  onChange={(e) => onUpdateSettings({ openaiApiKey: e.target.value })}
-                  placeholder="sk-..."
-                />
-              </div>
-              <div className="field">
-                <label className="field-label" htmlFor="set-openai-model">
-                  OpenAI Model
-                </label>
-                <select
-                  id="set-openai-model"
-                  className="select"
-                  value={settings.openaiModel}
-                  onChange={(e) => onUpdateSettings({ openaiModel: e.target.value })}
-                >
-                  <option value="gpt-4o-mini-tts">gpt-4o-mini-tts</option>
-                  <option value="tts-1">tts-1</option>
-                  <option value="tts-1-hd">tts-1-hd</option>
-                </select>
-              </div>
-            </div>
-
-            <div className="split-2">
-              <div className="field">
-                <label className="field-label" htmlFor="set-el-key">
-                  ElevenLabs API Key
-                </label>
-                <input
-                  id="set-el-key"
-                  type="password"
-                  className="input mono"
-                  value={settings.elevenLabsApiKey}
-                  onChange={(e) => onUpdateSettings({ elevenLabsApiKey: e.target.value })}
-                  placeholder="sk_..."
-                />
-              </div>
-              <div className="field">
-                <label className="field-label" htmlFor="set-el-voice">
-                  ElevenLabs Voice ID
-                </label>
-                <input
-                  id="set-el-voice"
-                  className="input mono"
-                  value={settings.elevenLabsVoiceId}
-                  onChange={(e) => onUpdateSettings({ elevenLabsVoiceId: e.target.value })}
-                  placeholder="JBFqnCBsd6RMkjVDRZzb"
-                />
-              </div>
             </div>
           </div>
 
@@ -237,7 +164,7 @@ export function SettingsModal({
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                 <span className="panel-bar-title">Silent Auto-Updates</span>
-                <span className="tag tag-muted">v{updaterState?.currentVersion || '1.0.3'}</span>
+                <span className="tag tag-muted">v{updaterState?.currentVersion || '1.0.4'}</span>
               </div>
               {updaterState?.status === 'downloaded' ? (
                 <button type="button" className="btn btn-sm btn-accent" onClick={onInstallUpdate}>
@@ -264,7 +191,7 @@ export function SettingsModal({
               )}
             </div>
 
-            <div className="raw-block" style={{ fontFamily: 'var(--font-sans)', fontSize: 13 }}>
+            <div className="info-box">
               {updaterState?.message ||
                 'Checks GitHub Releases immediately on startup, downloads in the background, and installs silently without prompts.'}
               {updaterState?.status === 'downloading' && (
@@ -281,13 +208,17 @@ export function SettingsModal({
             </div>
 
             <div className="split-2">
-              <div className="raw-block" style={{ fontSize: 12 }}>
+              <div className="info-box">
                 <div className="k-label">MSFS 2024 Bridge</div>
-                <div>{simBridge?.msfs2024.protocol || 'SimConnect (Windows)'}</div>
+                <div style={{ marginTop: 3, fontWeight: 500 }}>
+                  {simBridge?.msfs2024.protocol || 'SimConnect (Windows)'}
+                </div>
               </div>
-              <div className="raw-block" style={{ fontSize: 12 }}>
+              <div className="info-box">
                 <div className="k-label">X-Plane 12 Bridge</div>
-                <div>{simBridge?.xplane12.protocol || 'UDP Port 49000'}</div>
+                <div style={{ marginTop: 3, fontWeight: 500 }}>
+                  {simBridge?.xplane12.protocol || 'UDP Port 49000'}
+                </div>
               </div>
             </div>
           </div>

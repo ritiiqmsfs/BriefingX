@@ -1,4 +1,4 @@
-import { ChevronRight, Volume2 } from 'lucide-react';
+import { ChevronRight, RefreshCw } from 'lucide-react';
 import type {
   ArrivalMissedApproachPlan,
   DecodedAtis,
@@ -7,13 +7,7 @@ import type {
   FlightPlan,
 } from '../types/aviation';
 
-export type NavSection =
-  | 'overview'
-  | 'weather'
-  | 'procedures'
-  | 'eop'
-  | 'weights'
-  | 'spoken';
+export type NavSection = 'overview' | 'weather' | 'procedures' | 'eop' | 'weights';
 
 interface OverviewViewProps {
   phase: 'departure' | 'arrival';
@@ -26,8 +20,9 @@ interface OverviewViewProps {
   arrAtis: DecodedAtis | null;
   eop: EngineOutPlan;
   missed: ArrivalMissedApproachPlan;
+  isRefreshingOfp: boolean;
   onNavigate: (section: NavSection) => void;
-  onPlayBriefing: (phase: 'departure' | 'arrival') => void;
+  onRefreshOfp: () => void;
   onOpenImport: () => void;
 }
 
@@ -59,17 +54,11 @@ function VerticalFlightProfileSvg({
       aria-label="Vertical flight profile"
       style={{ display: 'block', overflow: 'visible' }}
     >
-      {/* Subtle altitude grid lines */}
       <line x1="12" y1="22" x2="348" y2="22" stroke="var(--line)" strokeDasharray="3 4" />
       <line x1="12" y1="68" x2="348" y2="68" stroke="var(--line-strong)" />
 
-      {/* Subtle area fill under flight trajectory */}
-      <path
-        d="M 18 68 L 88 22 L 268 22 L 342 68 Z"
-        fill="var(--accent-dim)"
-      />
+      <path d="M 18 68 L 88 22 L 268 22 L 342 68 Z" fill="var(--accent-dim)" />
 
-      {/* Trajectory polyline: Origin -> TOC -> TOD -> Destination */}
       <polyline
         points="18,68 88,22 268,22 342,68"
         fill="none"
@@ -78,19 +67,17 @@ function VerticalFlightProfileSvg({
         strokeLinejoin="miter"
       />
 
-      {/* Nodes */}
       <circle cx="18" cy="68" r="3.5" fill="var(--accent)" />
       <circle cx="88" cy="22" r="3" fill="var(--bg-panel)" stroke="var(--accent)" strokeWidth="2" />
       <circle cx="268" cy="22" r="3" fill="var(--bg-panel)" stroke="var(--accent)" strokeWidth="2" />
       <circle cx="342" cy="68" r="3.5" fill="var(--accent)" />
 
-      {/* Technical labels */}
       <text
         x="178"
         y="14"
         textAnchor="middle"
         fontSize="11"
-        fontWeight="700"
+        fontWeight="600"
         fontFamily="var(--font-mono)"
         fill="var(--accent)"
       >
@@ -131,8 +118,9 @@ export function OverviewView({
   arrAtis,
   eop,
   missed,
+  isRefreshingOfp,
   onNavigate,
-  onPlayBriefing,
+  onRefreshOfp,
   onOpenImport,
 }: OverviewViewProps) {
   const isDep = phase === 'departure';
@@ -166,20 +154,21 @@ export function OverviewView({
             }}
           >
             <div className="hero-eyebrow">
-              {isDep ? 'DEPARTURE DISPATCH' : 'ARRIVAL DISPATCH'} · {flight.aircraftName.toUpperCase()} ({flight.registration}) · AIRAC {flight.airac}
-              {flight.isDemo ? ' · DEMO OFP' : ''}
+              {isDep ? 'Departure Dispatch' : 'Arrival Dispatch'} · {flight.aircraftName} (
+              {flight.registration}) · AIRAC {flight.airac}
             </div>
             <div style={{ display: 'flex', gap: 8 }}>
               <button type="button" className="btn btn-sm" onClick={onOpenImport}>
-                Import SimBrief OFP
+                Change Pilot ID
               </button>
               <button
                 type="button"
                 className="btn btn-sm btn-accent"
-                onClick={() => onPlayBriefing(phase)}
+                onClick={onRefreshOfp}
+                disabled={isRefreshingOfp}
               >
-                <Volume2 size={14} />
-                Play {isDep ? 'Departure' : 'Arrival'} Briefing
+                <RefreshCw size={13} className={isRefreshingOfp ? 'spin' : ''} />
+                {isRefreshingOfp ? 'Syncing OFP...' : 'Sync SimBrief'}
               </button>
             </div>
           </div>
@@ -245,7 +234,7 @@ export function OverviewView({
         </div>
       </section>
 
-      {/* Active Threats / Advisories (flat left-border strips) */}
+      {/* Active Threats / Advisories */}
       {warnings.length > 0 && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
           {warnings.map((w, idx) => (
@@ -257,15 +246,13 @@ export function OverviewView({
         </div>
       )}
 
-      {/* Structured Operational Briefing Ledger (replaces generic 2x2 SaaS cards) */}
+      {/* Structured Operational Briefing Ledger */}
       <section className="panel">
         <div className="panel-bar">
           <h2 className="panel-bar-title">
             {isDep ? 'Departure Briefing Checklist' : 'Arrival Briefing Checklist'}
           </h2>
-          <span className="mono" style={{ fontSize: 11.5, color: 'var(--text-3)' }}>
-            SELECT SECTION TO INSPECT
-          </span>
+          <span className="k-label">Select section to inspect</span>
         </div>
 
         <div className="ledger" style={{ borderTop: 'none' }}>
@@ -276,11 +263,11 @@ export function OverviewView({
           >
             <div style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                <span className="mono" style={{ fontSize: 12, color: 'var(--accent)', fontWeight: 700 }}>
-                  01
-                </span>
-                <strong className="display" style={{ fontSize: 15 }}>
-                  {isDep ? `Departure Weather & ATIS (${flight.origin.icao})` : `Destination Weather & ATIS (${flight.destination.icao})`}
+                <span className="checklist-idx">01</span>
+                <strong style={{ fontSize: 14.5, fontWeight: 600 }}>
+                  {isDep
+                    ? `Departure Weather & ATIS (${flight.origin.icao})`
+                    : `Destination Weather & ATIS (${flight.destination.icao})`}
                 </strong>
                 <span
                   className={`tag ${
@@ -294,8 +281,9 @@ export function OverviewView({
                   {metar.flightCategory}
                 </span>
               </div>
-              <span style={{ fontSize: 13, color: 'var(--text-2)', paddingLeft: 26 }}>
-                {metar.windSummary} · Vis {metar.visibilitySummary} · QNH {metar.qnhHpa ?? '----'} hPa
+              <span style={{ fontSize: 13, color: 'var(--text-2)', paddingLeft: 34 }}>
+                {metar.windSummary} · Vis {metar.visibilitySummary} · QNH {metar.qnhHpa ?? '----'}{' '}
+                hPa
                 {atis?.infoLetter ? ` · ATIS Info ${atis.infoLetter} (${atis.infoPhonetic})` : ''}
               </span>
             </div>
@@ -309,15 +297,15 @@ export function OverviewView({
           >
             <div style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                <span className="mono" style={{ fontSize: 12, color: 'var(--accent)', fontWeight: 700 }}>
-                  02
-                </span>
-                <strong className="display" style={{ fontSize: 15 }}>
-                  {isDep ? `SID & Initial Routing — ${flight.sid.ident}` : `STAR & Descent — ${flight.star.ident}`}
+                <span className="checklist-idx">02</span>
+                <strong style={{ fontSize: 14.5, fontWeight: 600 }}>
+                  {isDep
+                    ? `SID & Initial Routing — ${flight.sid.ident}`
+                    : `STAR & Descent — ${flight.star.ident}`}
                 </strong>
                 <span className="tag tag-muted">RWY {activeRwy || '--'}</span>
               </div>
-              <span style={{ fontSize: 13, color: 'var(--text-2)', paddingLeft: 26 }}>
+              <span style={{ fontSize: 13, color: 'var(--text-2)', paddingLeft: 34 }}>
                 {isDep
                   ? `Exit ${flight.sid.transition} · Init Climb ${flight.sid.initialClimbOrDescFt.toLocaleString()} ft · TA ${flight.origin.transitionAltFt.toLocaleString()} ft · MSA ${flight.sid.msaFt.toLocaleString()} ft`
                   : `Entry ${flight.star.transition} · Expected ${missed.expectedApproach} · TRL ${flight.destination.transitionLevel} · MSA ${flight.star.msaFt.toLocaleString()} ft`}
@@ -333,11 +321,11 @@ export function OverviewView({
           >
             <div style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                <span className="mono" style={{ fontSize: 12, color: 'var(--accent)', fontWeight: 700 }}>
-                  03
-                </span>
-                <strong className="display" style={{ fontSize: 15 }}>
-                  {isDep ? 'Engine Out Procedures (EOP / EOSID)' : 'Missed Approach & OEI Go-Around'}
+                <span className="checklist-idx">03</span>
+                <strong style={{ fontSize: 14.5, fontWeight: 600 }}>
+                  {isDep
+                    ? 'Engine Out Procedures (EOP / EOSID)'
+                    : 'Missed Approach & OEI Go-Around'}
                 </strong>
                 <span className={`tag ${isDep && eop.overweightLanding ? 'tag-danger' : 'tag-warn'}`}>
                   {isDep
@@ -345,7 +333,7 @@ export function OverviewView({
                     : `MAA ${missed.missedApproachAltFt.toLocaleString()} FT`}
                 </span>
               </div>
-              <span style={{ fontSize: 13, color: 'var(--text-2)', paddingLeft: 26 }}>
+              <span style={{ fontSize: 13, color: 'var(--text-2)', paddingLeft: 34 }}>
                 {eop.familyLabel} SOP ({flight.aircraftIcao}) ·{' '}
                 {isDep
                   ? eop.overweightLanding
@@ -364,39 +352,17 @@ export function OverviewView({
           >
             <div style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                <span className="mono" style={{ fontSize: 12, color: 'var(--accent)', fontWeight: 700 }}>
-                  04
-                </span>
-                <strong className="display" style={{ fontSize: 15 }}>
+                <span className="checklist-idx">04</span>
+                <strong style={{ fontSize: 14.5, fontWeight: 600 }}>
                   Loadsheet — Weights, Passengers & Fuel
                 </strong>
                 <span className="tag tag-ok">{flight.weights.paxCount} PAX</span>
               </div>
-              <span style={{ fontSize: 13, color: 'var(--text-2)', paddingLeft: 26 }}>
-                ZFW {flight.weights.estZfw.toLocaleString()} · TOW {flight.weights.estTow.toLocaleString()} · Est. LDW{' '}
-                {flight.weights.estLdw.toLocaleString()} · Block Fuel {flight.fuel.blockFuel.toLocaleString()} {flight.weights.unit}
-              </span>
-            </div>
-            <ChevronRight size={17} color="var(--text-3)" />
-          </button>
-
-          <button
-            type="button"
-            className="ledger-row clickable"
-            onClick={() => onNavigate('spoken')}
-          >
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                <span className="mono" style={{ fontSize: 12, color: 'var(--accent)', fontWeight: 700 }}>
-                  05
-                </span>
-                <strong className="display" style={{ fontSize: 15 }}>
-                  Spoken Flight Deck Briefing (Text-to-Speech)
-                </strong>
-                <span className="tag tag-accent">AUDIO STUDIO</span>
-              </div>
-              <span style={{ fontSize: 13, color: 'var(--text-2)', paddingLeft: 26 }}>
-                5-chapter Standard Aviation English captain readout with aviation phonetics
+              <span style={{ fontSize: 13, color: 'var(--text-2)', paddingLeft: 34 }}>
+                ZFW {flight.weights.estZfw.toLocaleString()} · TOW{' '}
+                {flight.weights.estTow.toLocaleString()} · Est. LDW{' '}
+                {flight.weights.estLdw.toLocaleString()} · Block Fuel{' '}
+                {flight.fuel.blockFuel.toLocaleString()} {flight.weights.unit}
               </span>
             </div>
             <ChevronRight size={17} color="var(--text-3)" />

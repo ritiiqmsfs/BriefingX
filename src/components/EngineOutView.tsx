@@ -223,7 +223,7 @@ export function EngineOutView({
 
           <div className="field">
             <label className="field-label" htmlFor="eosid-custom-notes">
-              Airport-Specific EOSID Notes (Spoken in Audio Briefing)
+              Airport-Specific EOSID Notes
             </label>
             <input
               id="eosid-custom-notes"

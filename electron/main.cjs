@@ -3,8 +3,6 @@ const { app, BrowserWindow, ipcMain, shell } = require('electron');
 const {
   fetchSimbrief,
   fetchWeatherAtis,
-  synthesizeOpenAITts,
-  synthesizeElevenLabsTts,
 } = require('./aviationProxy.cjs');
 const { getSimBridgeStatus, probeXPlaneBeacon } = require('./simBridge.cjs');
 const {
@@ -64,8 +62,6 @@ function createWindow() {
 // Register IPC handlers
 ipcMain.handle('briefingx:fetchSimbrief', async (_event, params) => fetchSimbrief(params));
 ipcMain.handle('briefingx:fetchWeatherAtis', async (_event, params) => fetchWeatherAtis(params));
-ipcMain.handle('briefingx:synthesizeOpenAITts', async (_event, params) => synthesizeOpenAITts(params));
-ipcMain.handle('briefingx:synthesizeElevenLabsTts', async (_event, params) => synthesizeElevenLabsTts(params));
 ipcMain.handle('briefingx:getSimBridgeStatus', async () => getSimBridgeStatus());
 ipcMain.handle('briefingx:probeXPlane', async () => probeXPlaneBeacon());
 

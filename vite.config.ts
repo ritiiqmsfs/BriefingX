@@ -53,18 +53,6 @@ function briefingxApiPlugin(): Plugin {
             return sendJson(res, 200, data);
           }
 
-          if (req.url.startsWith('/api/tts/openai') && req.method === 'POST') {
-            const body = await readBody(req);
-            const data = await proxy.synthesizeOpenAITts(body);
-            return sendJson(res, 200, data);
-          }
-
-          if (req.url.startsWith('/api/tts/elevenlabs') && req.method === 'POST') {
-            const body = await readBody(req);
-            const data = await proxy.synthesizeElevenLabsTts(body);
-            return sendJson(res, 200, data);
-          }
-
           if (req.url.startsWith('/api/sim-bridge') && req.method === 'GET') {
             return sendJson(res, 200, simBridge.getSimBridgeStatus());
           }

@@ -100,9 +100,7 @@ export function ProceduresView({
           <h2 className="panel-bar-title">
             {isDep ? 'Published SID Waypoints & Constraints' : 'Published STAR Waypoints & Constraints'}
           </h2>
-          <span className="mono" style={{ fontSize: 11.5, color: 'var(--text-3)' }}>
-            {proc.fixes.length} FIXES
-          </span>
+          <span className="k-label">{proc.fixes.length} Fixes</span>
         </div>
 
         {proc.fixes.length > 0 ? (

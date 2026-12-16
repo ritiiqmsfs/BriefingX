@@ -448,7 +448,7 @@ export function RunwayBriefingGraphic({
               y={rwyY + rwyH / 2 + 5}
               textAnchor="middle"
               fontSize="16"
-              fontWeight="800"
+              fontWeight="700"
               fontFamily="var(--font-mono)"
               fill="#ffffff"
             >

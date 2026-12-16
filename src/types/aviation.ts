@@ -1,14 +1,6 @@
 export type SimTarget = 'MSFS2024' | 'XPLANE12';
 
-export type WeatherSourceId =
-  | 'realworld'
-  | 'vatsim'
-  | 'ivao'
-  | 'beyondatc'
-  | 'sayintentions'
-  | 'manual';
-
-export type TtsProvider = 'browser' | 'openai' | 'elevenlabs';
+export type WeatherSourceId = 'realworld' | 'vatsim' | 'ivao' | 'sayintentions';
 
 export type WeightUnit = 'kgs' | 'lbs';
 
@@ -87,7 +79,6 @@ export interface FuelPlan {
 
 export interface FlightPlan {
   id: string;
-  isDemo: boolean;
   simbriefUser?: string;
   callsign: string;
   airlineIcao: string;
@@ -207,7 +198,7 @@ export interface WeatherAtisResult {
   icao: string;
   source: WeatherSourceId;
   sourceLabel: string;
-  status: 'live' | 'metar_only' | 'fallback' | 'needs_key' | 'manual' | 'offline';
+  status: 'live' | 'metar_only' | 'fallback' | 'needs_key' | 'offline';
   note: string;
   metar: string;
   taf: string;
@@ -254,15 +245,6 @@ export interface ArrivalMissedApproachPlan {
   diversionPlan: string;
 }
 
-export interface BriefingChapter {
-  id: string;
-  phase: 'departure' | 'arrival';
-  title: string;
-  badge: string;
-  displayText: string;
-  spokenText: string;
-}
-
 export interface AppSettings {
   theme: 'light' | 'dark';
   simTarget: SimTarget;
@@ -270,16 +252,6 @@ export interface AppSettings {
   weatherSource: WeatherSourceId;
   sayIntentionsApiKey: string;
   atisRelayApiKey: string;
-  beyondAtcLogPath: string;
-  ttsProvider: TtsProvider;
-  browserVoiceName: string;
-  ttsRate: number;
-  openaiApiKey: string;
-  openaiModel: string;
-  openaiVoice: string;
-  elevenLabsApiKey: string;
-  elevenLabsVoiceId: string;
-  usePhoneticReadout: boolean;
 }
 
 export interface SimBridgeStatus {

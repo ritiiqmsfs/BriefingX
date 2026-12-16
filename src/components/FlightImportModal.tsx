@@ -8,8 +8,6 @@ interface FlightImportModalProps {
   isImporting: boolean;
   importError: string | null;
   onImportSubmit: (e: React.FormEvent) => void;
-  activeFlightId: string;
-  onSelectDemo: (key: 'EDDF_EGLL' | 'KJFK_KLAX') => void;
 }
 
 export function FlightImportModal({
@@ -20,8 +18,6 @@ export function FlightImportModal({
   isImporting,
   importError,
   onImportSubmit,
-  activeFlightId,
-  onSelectDemo,
 }: FlightImportModalProps) {
   if (!open) return null;
 
@@ -36,11 +32,11 @@ export function FlightImportModal({
       <div className="modal-window" onClick={(e) => e.stopPropagation()}>
         <div className="modal-head">
           <div>
-            <h2 className="panel-bar-title" style={{ fontSize: 16 }}>
-              Import SimBrief OFP
+            <h2 className="panel-bar-title" style={{ fontSize: 15 }}>
+              SimBrief OFP Import
             </h2>
-            <div style={{ fontSize: 12.5, color: 'var(--text-2)', marginTop: 3 }}>
-              Load your latest SimBrief flight plan or switch between built-in demo flights
+            <div style={{ fontSize: 13, color: 'var(--text-2)', marginTop: 3 }}>
+              Your SimBrief ID is saved and automatically fetched every time BriefingX launches
             </div>
           </div>
           <button
@@ -68,13 +64,16 @@ export function FlightImportModal({
                 autoFocus
               />
               <span className="field-hint">
-                Imports route, SID/STAR fixes, weights, passengers, fuel, and airport METAR/TAF.
+                Imports route, SID/STAR fixes & constraints, weights, passengers, fuel, and airport weather.
               </span>
             </div>
 
             {importError && <div className="notice notice-danger">{importError}</div>}
 
-            <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+              <button type="button" className="btn" onClick={onClose}>
+                Cancel
+              </button>
               <button
                 id="modal-simbrief-submit"
                 type="submit"
@@ -82,45 +81,10 @@ export function FlightImportModal({
                 disabled={isImporting}
               >
                 <DownloadCloud size={15} />
-                {isImporting ? 'Fetching OFP...' : 'Import Latest OFP'}
+                {isImporting ? 'Fetching OFP...' : 'Fetch Latest OFP'}
               </button>
             </div>
           </form>
-
-          <div className="rule" />
-
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-            <span className="field-label">Demo Flights</span>
-            <div className="split-2">
-              <button
-                type="button"
-                className={`source-tile ${activeFlightId === 'demo-eddf-egll' ? 'active' : ''}`}
-                onClick={() => {
-                  onSelectDemo('EDDF_EGLL');
-                  onClose();
-                }}
-              >
-                <strong className="mono">DLH904 · EDDF → EGLL</strong>
-                <span style={{ fontSize: 12, color: 'var(--text-2)' }}>
-                  Airbus A320neo · MARUN5F / LOGAN2H · 162 PAX
-                </span>
-              </button>
-
-              <button
-                type="button"
-                className={`source-tile ${activeFlightId === 'demo-kjfk-klax' ? 'active' : ''}`}
-                onClick={() => {
-                  onSelectDemo('KJFK_KLAX');
-                  onClose();
-                }}
-              >
-                <strong className="mono">AAL182 · KJFK → KLAX</strong>
-                <span style={{ fontSize: 12, color: 'var(--text-2)' }}>
-                  Boeing 737-800 · JFK5 / IRNMN2 · Overweight Return
-                </span>
-              </button>
-            </div>
-          </div>
         </div>
       </div>
     </div>

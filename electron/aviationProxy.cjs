@@ -1,10 +1,6 @@
 // Shared Node.js backend service for BriefingX
 // Used by both Electron main process IPC and Vite dev server middleware (no CORS issues)
 
-const fs = require('node:fs');
-const os = require('node:os');
-const path = require('node:path');
-
 const USER_AGENT = 'BriefingX-EFB/1.0 (MSFS2024 & X-Plane Briefing Suite)';
 
 // Lightweight in-memory caches for network feeds
@@ -65,16 +61,33 @@ async function fetchSimbrief({ username, userid }) {
     throw new Error('Please enter a SimBrief Username or Pilot ID.');
   }
 
-  const query = cleanId && /^\d+$/.test(cleanId)
-    ? `userid=${encodeURIComponent(cleanId)}&json=1`
-    : `username=${encodeURIComponent(cleanUser || cleanId)}&json=1`;
+  const query =
+    cleanId && /^\d+$/.test(cleanId)
+      ? `userid=${encodeURIComponent(cleanId)}&json=1`
+      : `username=${encodeURIComponent(cleanUser || cleanId)}&json=1`;
 
   const url = `https://www.simbrief.com/api/xml.fetcher.php?${query}`;
-  const data = await fetchJson(url, {}, 15000);
-  if (!data || data.fetch?.status?.toLowerCase().includes('error')) {
-    throw new Error(data?.fetch?.status || 'SimBrief returned an empty or invalid OFP.');
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 15000);
+  try {
+    const res = await fetch(url, {
+      signal: controller.signal,
+      headers: { 'User-Agent': USER_AGENT, Accept: 'application/json' },
+    });
+    const data = await res.json().catch(() => null);
+    if (data?.fetch?.status && data.fetch.status.toLowerCase().includes('error')) {
+      throw new Error(data.fetch.status);
+    }
+    if (!res.ok) {
+      throw new Error(`SimBrief returned HTTP ${res.status}. Verify your Username or Pilot ID.`);
+    }
+    if (!data) {
+      throw new Error('SimBrief returned an empty OFP.');
+    }
+    return data;
+  } finally {
+    clearTimeout(timer);
   }
-  return data;
 }
 
 async function fetchNoaaMetarTaf(icao) {
@@ -95,7 +108,9 @@ async function fetchNoaaMetarTaf(icao) {
   }
 
   try {
-    const raw = (await fetchText(`https://metar.vatsim.net/metar.php?id=${encodeURIComponent(icao)}`, {}, 8000)).trim();
+    const raw = (
+      await fetchText(`https://metar.vatsim.net/metar.php?id=${encodeURIComponent(icao)}`, {}, 8000)
+    ).trim();
     if (raw) {
       return { metar: raw, taf: '', stationName: '', elevationFt: null };
     }
@@ -225,50 +240,11 @@ async function fetchIvaoAtis(icao) {
   });
 }
 
-function tryReadBeyondAtcLog(icao, customPath) {
-  const candidates = [];
-  if (customPath && customPath.trim()) {
-    candidates.push(customPath.trim());
-  }
-  const home = os.homedir();
-  candidates.push(
-    path.join(home, 'AppData', 'LocalLow', 'SkirmishMode', 'BeyondATC', 'Player.log'),
-    path.join(home, 'AppData', 'LocalLow', 'BeyondATC', 'BeyondATC', 'Player.log')
-  );
-
-  for (const filePath of candidates) {
-    try {
-      if (fs.existsSync(filePath)) {
-        const content = fs.readFileSync(filePath, 'utf8');
-        const lines = content.split(/\r?\n/).reverse();
-        const icaoUpper = icao.toUpperCase();
-        for (const line of lines) {
-          if (
-            line.toUpperCase().includes(icaoUpper) &&
-            (line.toUpperCase().includes('ATIS') || line.toUpperCase().includes('INFORMATION'))
-          ) {
-            return {
-              found: true,
-              filePath,
-              text: line.replace(/^\[[^\]]+\]\s*/, '').trim(),
-            };
-          }
-        }
-        return { found: false, filePath, text: '' };
-      }
-    } catch {
-      // Continue trying candidates
-    }
-  }
-  return { found: false, filePath: '', text: '' };
-}
-
 async function fetchWeatherAtis({
   icao,
   source = 'realworld',
   sayIntentionsKey = '',
   atisRelayKey = '',
-  beyondAtcLogPath = '',
 }) {
   const cleanIcao = (icao || '').trim().toUpperCase();
   if (!/^[A-Z0-9]{4}$/.test(cleanIcao)) {
@@ -387,43 +363,6 @@ async function fetchWeatherAtis({
     };
   }
 
-  if (source === 'beyondatc') {
-    const [noaa, vatsimMetarRaw] = await Promise.all([
-      fetchNoaaMetarTaf(cleanIcao),
-      fetchText(`https://metar.vatsim.net/metar.php?id=${encodeURIComponent(cleanIcao)}`, {}, 8000)
-        .then((t) => t.trim())
-        .catch(() => ''),
-    ]);
-
-    const logCheck = tryReadBeyondAtcLog(cleanIcao, beyondAtcLogPath);
-    const broadcasts = logCheck.found
-      ? [
-          {
-            type: 'combined',
-            code: '',
-            callsign: `${cleanIcao} BEYOND-ATC`,
-            frequency: 'LOCAL LOG',
-            text: logCheck.text,
-            source: 'BeyondATC Player.log',
-          },
-        ]
-      : [];
-
-    return {
-      icao: cleanIcao,
-      source,
-      sourceLabel: 'BeyondATC',
-      status: broadcasts.length > 0 ? 'live' : 'metar_only',
-      note: broadcasts.length > 0
-        ? `Extracted BeyondATC ATIS for ${cleanIcao} from local Player.log alongside AviationWeather.gov METAR.`
-        : 'BeyondATC generates ATIS internally from AviationWeather.gov (+ VATSIM fallback) without a public web API. Using identical live METAR feed — configure Player.log path in Settings or paste BeyondATC ATIS text.',
-      metar: noaa.metar || vatsimMetarRaw,
-      taf: noaa.taf,
-      atisBroadcasts: broadcasts,
-      fetchedAt,
-    };
-  }
-
   // Default: Real World (NOAA AviationWeather + FAA D-ATIS / ATIS Relay)
   const [noaa, datis] = await Promise.all([
     fetchNoaaMetarTaf(cleanIcao),
@@ -446,67 +385,7 @@ async function fetchWeatherAtis({
   };
 }
 
-async function synthesizeOpenAITts({ text, apiKey, model = 'gpt-4o-mini-tts', voice = 'onyx', speed = 1.0 }) {
-  if (!apiKey) throw new Error('OpenAI API key is required.');
-  const res = await fetch('https://api.openai.com/v1/audio/speech', {
-    method: 'POST',
-    headers: {
-      Authorization: `Bearer ${apiKey}`,
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify({
-      model,
-      voice,
-      input: text,
-      speed,
-      response_format: 'mp3',
-      instructions:
-        'Speak as a calm, authoritative airline captain conducting a professional flight deck departure or arrival briefing in Standard Aviation English. Clear diction, crisp cockpit cadence.',
-    }),
-  });
-  if (!res.ok) {
-    const errText = await res.text().catch(() => '');
-    throw new Error(`OpenAI TTS error (${res.status}): ${errText.slice(0, 200)}`);
-  }
-  const buf = Buffer.from(await res.arrayBuffer());
-  return { mimeType: 'audio/mpeg', base64: buf.toString('base64') };
-}
-
-async function synthesizeElevenLabsTts({
-  text,
-  apiKey,
-  voiceId = 'JBFqnCBsd6RMkjVDRZzb',
-  modelId = 'eleven_turbo_v2_5',
-}) {
-  if (!apiKey) throw new Error('ElevenLabs API key is required.');
-  const url = `https://api.elevenlabs.io/v1/text-to-speech/${encodeURIComponent(voiceId)}`;
-  const res = await fetch(url, {
-    method: 'POST',
-    headers: {
-      'xi-api-key': apiKey,
-      'Content-Type': 'application/json',
-      Accept: 'audio/mpeg',
-    },
-    body: JSON.stringify({
-      text,
-      model_id: modelId,
-      voice_settings: {
-        stability: 0.65,
-        similarity_boost: 0.78,
-      },
-    }),
-  });
-  if (!res.ok) {
-    const errText = await res.text().catch(() => '');
-    throw new Error(`ElevenLabs TTS error (${res.status}): ${errText.slice(0, 200)}`);
-  }
-  const buf = Buffer.from(await res.arrayBuffer());
-  return { mimeType: 'audio/mpeg', base64: buf.toString('base64') };
-}
-
 module.exports = {
   fetchSimbrief,
   fetchWeatherAtis,
-  synthesizeOpenAITts,
-  synthesizeElevenLabsTts,
 };

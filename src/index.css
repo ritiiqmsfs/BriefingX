@@ -1,6 +1,6 @@
 /* ==========================================================================
-   BriefingX v1.0.2 — Sharp Aerospace Desktop UI (Inspired by FBW Installer)
-   Architectural 4px geometry · Stepped tonal depth · Dark & Bright Modes
+   BriefingX v1.0.4 — Sharp Aerospace Desktop UI (Inspired by FBW Installer)
+   Unified Typography: Inter (UI) + JetBrains Mono (Cockpit / Raw Data only)
    ========================================================================== */
 
 :root,
@@ -73,8 +73,7 @@
 }
 
 :root {
-  --font-display: 'Manrope', -apple-system, BlinkMacSystemFont, sans-serif;
-  --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
   --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
   --radius: 4px;
   --rail-w: 68px;
@@ -98,16 +97,21 @@ body,
   font-family: var(--font-sans);
   font-size: 14px;
   line-height: 1.5;
+  font-feature-settings: 'cv02', 'cv03', 'cv04', 'cv11';
   -webkit-font-smoothing: antialiased;
 }
 
+button,
+input,
+select,
+textarea {
+  font-family: inherit;
+}
+
+/* Strictly for raw aviation strings, MCDU/ACARS loadsheets, navlog rows & chart SVGs */
 .mono {
   font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
-}
-
-.display {
-  font-family: var(--font-display);
 }
 
 ::-webkit-scrollbar {
@@ -181,9 +185,14 @@ body,
   padding: 0;
 }
 
-.rail-btn:hover {
+.rail-btn:hover:not(:disabled) {
   color: var(--rail-text-active);
   background: var(--rail-hover);
+}
+
+.rail-btn:disabled {
+  opacity: 0.32;
+  cursor: not-allowed;
 }
 
 .rail-btn.active {
@@ -202,7 +211,7 @@ body,
 }
 
 .rail-btn-label {
-  font-size: 9.5px;
+  font-size: 10px;
   font-weight: 600;
   letter-spacing: 0.04em;
   text-transform: uppercase;
@@ -267,6 +276,8 @@ body,
   border: 1px solid var(--line);
   border-radius: var(--radius);
   color: var(--text);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
   cursor: pointer;
   transition: border-color 0.14s ease, background-color 0.14s ease;
   white-space: nowrap;
@@ -288,9 +299,8 @@ body,
   border: none;
   background: transparent;
   color: var(--text-2);
-  font-family: var(--font-display);
   font-size: 13px;
-  font-weight: 700;
+  font-weight: 600;
   letter-spacing: 0.04em;
   text-transform: uppercase;
   padding: 0 14px;
@@ -327,11 +337,11 @@ body,
 }
 
 .topbar-meta-chip {
-  font-family: var(--font-mono);
   font-size: 11.5px;
   font-weight: 600;
+  letter-spacing: 0.04em;
   color: var(--text-2);
-  padding: 5px 9px;
+  padding: 5px 10px;
   background: var(--bg-panel);
   border: 1px solid var(--line);
   border-radius: var(--radius);
@@ -343,14 +353,14 @@ body,
   width: 100%;
   max-width: 1220px;
   margin: 0 auto;
-  padding: 28px 32px 96px;
+  padding: 28px 32px 52px;
   display: flex;
   flex-direction: column;
   gap: 28px;
 }
 
 /* ==========================================================================
-   Hero Flight Deck Header (FBW Installer-inspired Full-Bleed Architectural Band)
+   Hero Flight Deck Header (FBW Installer-inspired Architectural Band)
    ========================================================================== */
 .hero-band {
   position: relative;
@@ -361,7 +371,7 @@ body,
 }
 
 .hero-band-top {
-  padding: 28px 32px 24px;
+  padding: 26px 30px 22px;
   display: flex;
   flex-direction: column;
   gap: 22px;
@@ -374,10 +384,9 @@ body,
 }
 
 .hero-eyebrow {
-  font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: 11.5px;
   font-weight: 600;
-  letter-spacing: 0.12em;
+  letter-spacing: 0.06em;
   text-transform: uppercase;
   color: var(--accent);
 }
@@ -390,11 +399,11 @@ body,
 }
 
 .hero-icao {
-  font-family: var(--font-display);
-  font-size: 46px;
-  font-weight: 800;
-  letter-spacing: -0.03em;
+  font-size: 42px;
+  font-weight: 700;
+  letter-spacing: -0.025em;
   line-height: 1;
+  font-variant-numeric: tabular-nums;
 }
 
 .hero-airport-name {
@@ -404,11 +413,11 @@ body,
 }
 
 .hero-rwy-line {
-  font-family: var(--font-mono);
-  font-size: 12px;
+  font-size: 12.5px;
   color: var(--accent);
   margin-top: 4px;
   font-weight: 600;
+  font-variant-numeric: tabular-nums;
 }
 
 /* Bottom telemetry strip inside Hero Band */
@@ -424,7 +433,7 @@ body,
   border-right: 1px solid var(--line);
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 3px;
 }
 
 .hero-tel-cell:last-child {
@@ -432,7 +441,7 @@ body,
 }
 
 /* ==========================================================================
-   Flat Aerospace Panels, Rules & Ledger Rows (No Bubbly Nested SaaS Cards!)
+   Flat Aerospace Panels, Rules & Ledger Rows
    ========================================================================== */
 .section-head {
   display: flex;
@@ -446,11 +455,10 @@ body,
 
 .section-title {
   margin: 0;
-  font-family: var(--font-display);
-  font-size: 24px;
-  font-weight: 800;
-  letter-spacing: -0.025em;
-  line-height: 1.15;
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
 }
 
 .section-sub {
@@ -477,10 +485,9 @@ body,
 
 .panel-bar-title {
   margin: 0;
-  font-family: var(--font-display);
-  font-size: 14px;
-  font-weight: 700;
-  letter-spacing: 0.03em;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
   text-transform: uppercase;
   color: var(--text);
 }
@@ -520,18 +527,17 @@ body,
 }
 
 .k-label {
-  font-family: var(--font-mono);
-  font-size: 10.5px;
+  font-size: 11px;
   font-weight: 600;
-  letter-spacing: 0.08em;
+  letter-spacing: 0.05em;
   text-transform: uppercase;
   color: var(--text-3);
 }
 
 .k-value {
-  font-family: var(--font-mono);
-  font-size: 18px;
-  font-weight: 700;
+  font-size: 17px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
   color: var(--text);
   line-height: 1.25;
 }
@@ -541,7 +547,7 @@ body,
   color: var(--text-2);
 }
 
-/* Horizontal Ledger List (clean aviation sheet rows, zero card clutter) */
+/* Horizontal Ledger List */
 .ledger {
   display: flex;
   flex-direction: column;
@@ -567,7 +573,6 @@ body,
   border-right: none;
   text-align: left;
   color: var(--text);
-  font-family: var(--font-sans);
 }
 
 .ledger-row.clickable:hover {
@@ -576,22 +581,20 @@ body,
 }
 
 /* ==========================================================================
-   Buttons, Inputs, Selects & Sharp Toggle Switches
+   Buttons, Inputs, Selects & Sub-Tabs
    ========================================================================== */
 .btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 8px;
-  padding: 8px 16px;
+  gap: 7px;
+  padding: 8px 15px;
   border-radius: var(--radius);
   border: 1px solid var(--line-strong);
   background: var(--bg-panel-alt);
   color: var(--text);
-  font-family: var(--font-display);
-  font-size: 12.5px;
-  font-weight: 700;
-  letter-spacing: 0.02em;
+  font-size: 13px;
+  font-weight: 600;
   cursor: pointer;
   white-space: nowrap;
   transition: background-color 0.14s ease, border-color 0.14s ease;
@@ -626,7 +629,7 @@ body,
 
 .btn-sm {
   padding: 6px 12px;
-  font-size: 12px;
+  font-size: 12.5px;
 }
 
 .btn-ghost {
@@ -653,9 +656,8 @@ body,
   border: none;
   background: transparent;
   color: var(--text-2);
-  font-family: var(--font-display);
-  font-size: 13px;
-  font-weight: 700;
+  font-size: 13.5px;
+  font-weight: 600;
   padding: 0 2px 10px;
   cursor: pointer;
   transition: color 0.14s ease;
@@ -679,7 +681,7 @@ body,
   background: var(--accent);
 }
 
-/* Inputs & Selects — Never Cramped */
+/* Inputs & Selects */
 .field {
   display: flex;
   flex-direction: column;
@@ -688,10 +690,9 @@ body,
 }
 
 .field-label {
-  font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: 11.5px;
   font-weight: 600;
-  letter-spacing: 0.06em;
+  letter-spacing: 0.04em;
   text-transform: uppercase;
   color: var(--text-2);
 }
@@ -711,7 +712,6 @@ body,
   color: var(--text);
   border-radius: var(--radius);
   padding: 9px 12px;
-  font-family: var(--font-sans);
   font-size: 13.5px;
   outline: none;
   transition: border-color 0.14s ease;
@@ -730,60 +730,18 @@ body,
   font-size: 12.5px;
 }
 
-/* Sharp Rectangular Switch Row */
-.bx-switch-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  padding: 13px 16px;
-  background: var(--bg-inset);
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  cursor: pointer;
-}
-
-.bx-switch-track {
-  position: relative;
-  width: 40px;
-  height: 22px;
-  border-radius: 3px;
-  background: var(--line-strong);
-  flex-shrink: 0;
-  transition: background-color 0.15s ease;
-}
-
-.bx-switch-track[data-on='true'] {
-  background: var(--accent);
-}
-
-.bx-switch-knob {
-  position: absolute;
-  top: 3px;
-  left: 3px;
-  width: 16px;
-  height: 16px;
-  border-radius: 2px;
-  background: #ffffff;
-  transition: transform 0.15s ease;
-}
-
-.bx-switch-track[data-on='true'] .bx-switch-knob {
-  transform: translateX(18px);
-}
-
-/* Status Tags (Sharp 3px Avionics Flags, NOT bubbly pills) */
+/* Status Tags (Sharp 3px Avionics Flags) */
 .tag {
   display: inline-flex;
   align-items: center;
   gap: 5px;
   padding: 3px 8px;
   border-radius: 3px;
-  font-family: var(--font-mono);
   font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.05em;
+  font-weight: 600;
+  letter-spacing: 0.04em;
   text-transform: uppercase;
+  font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
 
@@ -819,7 +777,7 @@ body,
   border-radius: var(--radius);
   border-left: 3px solid var(--accent);
   background: var(--bg-panel);
-  font-size: 13px;
+  font-size: 13.5px;
   color: var(--text);
   display: flex;
   align-items: flex-start;
@@ -842,7 +800,18 @@ body,
   background: var(--ok-dim);
 }
 
-/* Raw Monospace Data Block */
+/* Inset UI Info Box (Sans-Serif) */
+.info-box {
+  background: var(--bg-inset);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 12px 14px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--text);
+}
+
+/* Raw Aviation Monospace Data Block (METAR / TAF / ATIS / ATC Route) */
 .raw-block {
   background: var(--bg-inset);
   border: 1px solid var(--line);
@@ -903,11 +872,10 @@ body,
 .tech-table th {
   text-align: left;
   padding: 10px 16px;
-  font-family: var(--font-mono);
-  font-size: 10.5px;
+  font-size: 11px;
   font-weight: 600;
   text-transform: uppercase;
-  letter-spacing: 0.08em;
+  letter-spacing: 0.05em;
   color: var(--text-3);
   background: var(--bg-inset);
   border-bottom: 1px solid var(--line);
@@ -967,18 +935,18 @@ body,
 }
 
 .checklist-idx {
-  font-family: var(--font-mono);
-  font-size: 11.5px;
+  font-size: 12px;
   font-weight: 700;
+  font-variant-numeric: tabular-nums;
   color: var(--accent);
   min-width: 24px;
   padding-top: 1px;
 }
 
-/* Source Selector Grid */
+/* Source Selector Grid (2x2 for 4 Weather Sources) */
 .source-grid {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 12px;
 }
 
@@ -1007,43 +975,6 @@ body,
   background: var(--accent-dim);
 }
 
-/* Chapter Timeline (Spoken Briefing) */
-.chapter-row {
-  padding: 18px 20px;
-  border-bottom: 1px solid var(--line);
-  border-left: 3px solid transparent;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  transition: background-color 0.14s ease, border-color 0.14s ease;
-}
-
-.chapter-row:last-child {
-  border-bottom: none;
-}
-
-.chapter-row.speaking {
-  background: var(--accent-dim);
-  border-left-color: var(--accent);
-}
-
-/* Bottom Audio Transport Bar */
-.audio-transport {
-  position: fixed;
-  bottom: 0;
-  left: var(--rail-w);
-  right: 0;
-  z-index: 35;
-  background: var(--bg-topbar);
-  border-top: 2px solid var(--accent);
-  padding: 11px 28px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  flex-wrap: wrap;
-}
-
 /* Modal */
 .modal-scrim {
   position: fixed;
@@ -1059,7 +990,7 @@ body,
 
 .modal-window {
   width: 100%;
-  max-width: 640px;
+  max-width: 580px;
   max-height: 88vh;
   overflow-y: auto;
   background: var(--bg-panel);
@@ -1108,7 +1039,7 @@ body,
     gap: 10px;
   }
   .bx-content {
-    padding: 20px 16px 96px;
+    padding: 20px 16px 48px;
   }
   .hero-route-row {
     grid-template-columns: 1fr;

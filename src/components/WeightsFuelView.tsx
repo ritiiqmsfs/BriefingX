@@ -230,7 +230,7 @@ export function WeightsFuelView({ flight }: WeightsFuelViewProps) {
                 <div>
                   <div
                     className="mono"
-                    style={{ fontSize: 15, fontWeight: 800, letterSpacing: '0.08em' }}
+                    style={{ fontSize: 15, fontWeight: 700, letterSpacing: '0.08em' }}
                   >
                     ACARS / LOADMASTER FINAL LOADSHEET
                   </div>
@@ -245,7 +245,7 @@ export function WeightsFuelView({ flight }: WeightsFuelViewProps) {
                     color: '#15803d',
                     padding: '3px 9px',
                     fontSize: 11,
-                    fontWeight: 800,
+                    fontWeight: 700,
                     letterSpacing: '0.08em',
                     transform: 'rotate(-2deg)',
                   }}
@@ -414,19 +414,19 @@ export function WeightsFuelView({ flight }: WeightsFuelViewProps) {
                 </svg>
 
                 <div className="split-2" style={{ gap: 10 }}>
-                  <div className="raw-block" style={{ padding: '10px 12px' }}>
+                  <div className="info-box" style={{ padding: '10px 12px' }}>
                     <div className="k-label">MACZFW / MACTOW</div>
-                    <div className="mono" style={{ fontWeight: 700, marginTop: 2 }}>
+                    <div style={{ fontWeight: 600, marginTop: 2, fontVariantNumeric: 'tabular-nums' }}>
                       {stats.zfwCg.toFixed(1)}% / {stats.towCg.toFixed(1)}%
                     </div>
                   </div>
-                  <div className="raw-block" style={{ padding: '10px 12px' }}>
+                  <div className="info-box" style={{ padding: '10px 12px' }}>
                     <div className="k-label">Underload ({stats.limiting})</div>
                     <div
-                      className="mono"
                       style={{
-                        fontWeight: 700,
+                        fontWeight: 600,
                         marginTop: 2,
+                        fontVariantNumeric: 'tabular-nums',
                         color: stats.minMargin < 0 ? 'var(--danger)' : 'var(--ok)',
                       }}
                     >
@@ -453,9 +453,9 @@ export function WeightsFuelView({ flight }: WeightsFuelViewProps) {
                   const over = item.act > item.max;
                   return (
                     <div key={item.label} style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
-                      <div className="mono" style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12 }}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12.5, fontVariantNumeric: 'tabular-nums' }}>
                         <strong>{item.label}</strong>
-                        <span>
+                        <span style={{ color: 'var(--text-2)' }}>
                           {item.act.toLocaleString()} / {item.max.toLocaleString()} ({pct}%)
                         </span>
                       </div>
@@ -744,28 +744,27 @@ export function WeightsFuelView({ flight }: WeightsFuelViewProps) {
               <div className="panel-bar">
                 <h2 className="panel-bar-title">FMS / MCDU Entry Summary</h2>
               </div>
-              <div className="panel-pad" style={{ display: 'flex', flexDirection: 'column', gap: 12, fontSize: 13.5 }}>
+              <div className="panel-pad" style={{ display: 'flex', flexDirection: 'column', gap: 12, fontSize: 13.5, fontVariantNumeric: 'tabular-nums' }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', borderBottom: '1px solid var(--line)', paddingBottom: 8 }}>
                   <span style={{ color: 'var(--text-2)' }}>ZFW / ZFWCG (INIT B 1R)</span>
-                  <strong className="mono" style={{ color: 'var(--accent)' }}>
+                  <strong style={{ color: 'var(--accent)', fontWeight: 600 }}>
                     {toK(w.estZfw)} / {stats.zfwCg.toFixed(1)}
                   </strong>
                 </div>
                 <div style={{ display: 'flex', justifyContent: 'space-between', borderBottom: '1px solid var(--line)', paddingBottom: 8 }}>
                   <span style={{ color: 'var(--text-2)' }}>BLOCK FUEL (INIT B 2R)</span>
-                  <strong className="mono" style={{ color: 'var(--accent)' }}>
+                  <strong style={{ color: 'var(--accent)', fontWeight: 600 }}>
                     {toK(f.blockFuel)} ({f.blockFuel.toLocaleString()} {shortUnit})
                   </strong>
                 </div>
                 <div style={{ display: 'flex', justifyContent: 'space-between', borderBottom: '1px solid var(--line)', paddingBottom: 8 }}>
                   <span style={{ color: 'var(--text-2)' }}>THS TRIM SETTING</span>
-                  <strong className="mono">{stats.trimLabel}</strong>
+                  <strong style={{ fontWeight: 600 }}>{stats.trimLabel}</strong>
                 </div>
                 <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                   <span style={{ color: 'var(--text-2)' }}>HOLDING FUEL MARGIN</span>
                   <strong
-                    className="mono"
-                    style={{ color: stats.holdingMargin >= 0 ? 'var(--ok)' : 'var(--danger)' }}
+                    style={{ fontWeight: 600, color: stats.holdingMargin >= 0 ? 'var(--ok)' : 'var(--danger)' }}
                   >
                     {stats.holdingMargin >= 0 ? '+' : ''}
                     {stats.holdingMargin.toLocaleString()} {shortUnit}
@@ -802,12 +801,12 @@ export function WeightsFuelView({ flight }: WeightsFuelViewProps) {
               );
             })}
           </div>
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 18, fontSize: 12.5 }}>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 18, fontSize: 12.5, fontVariantNumeric: 'tabular-nums' }}>
             {fuelSegments.map((seg) => (
               <div key={seg.label} style={{ display: 'inline-flex', alignItems: 'center', gap: 7 }}>
                 <span style={{ width: 10, height: 10, borderRadius: 2, background: seg.color }} />
                 <span style={{ color: 'var(--text-2)' }}>{seg.label}:</span>
-                <strong className="mono">
+                <strong style={{ fontWeight: 600 }}>
                   {seg.value.toLocaleString()} {shortUnit}
                 </strong>
               </div>

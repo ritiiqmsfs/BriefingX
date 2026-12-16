@@ -15,21 +15,7 @@ interface ElectronBridge {
     source: WeatherSourceId;
     sayIntentionsKey?: string;
     atisRelayKey?: string;
-    beyondAtcLogPath?: string;
   }) => Promise<WeatherAtisResult>;
-  synthesizeOpenAITts: (params: {
-    text: string;
-    apiKey: string;
-    model?: string;
-    voice?: string;
-    speed?: number;
-  }) => Promise<{ mimeType: string; base64: string }>;
-  synthesizeElevenLabsTts: (params: {
-    text: string;
-    apiKey: string;
-    voiceId?: string;
-    modelId?: string;
-  }) => Promise<{ mimeType: string; base64: string }>;
   getSimBridgeStatus: () => Promise<SimBridgeStatus>;
   probeXPlane: () => Promise<{ detected: boolean; details: string }>;
   getUpdaterState: () => Promise<UpdaterState>;
@@ -52,7 +38,13 @@ function isStandaloneArtifact(): boolean {
   if (typeof window === 'undefined') return false;
   const proto = window.location.protocol;
   const host = window.location.hostname;
-  return proto === 'file:' || proto === 'blob:' || proto === 'data:' || (!host && proto !== 'http:' && proto !== 'https:') || (host !== 'localhost' && host !== '127.0.0.1');
+  return (
+    proto === 'file:' ||
+    proto === 'blob:' ||
+    proto === 'data:' ||
+    (!host && proto !== 'http:' && proto !== 'https:') ||
+    (host !== 'localhost' && host !== '127.0.0.1')
+  );
 }
 
 async function postApi<T>(endpoint: string, body: Record<string, unknown>): Promise<T> {
@@ -68,8 +60,10 @@ async function postApi<T>(endpoint: string, body: Record<string, unknown>): Prom
   return data as T;
 }
 
-// Direct browser fallbacks when running as a standalone self-contained HTML artifact (no Node/Electron proxy)
-async function directFetchSimbrief(params: { username?: string; userid?: string }): Promise<Record<string, unknown>> {
+async function directFetchSimbrief(params: {
+  username?: string;
+  userid?: string;
+}): Promise<Record<string, unknown>> {
   const cleanUser = (params.username || '').trim();
   const cleanId = (params.userid || '').trim();
   if (!cleanUser && !cleanId) {
@@ -81,11 +75,13 @@ async function directFetchSimbrief(params: { username?: string; userid?: string 
       : `username=${encodeURIComponent(cleanUser || cleanId)}&json=1`;
 
   const res = await fetch(`https://www.simbrief.com/api/xml.fetcher.php?${query}`);
-  if (!res.ok) throw new Error(`SimBrief returned HTTP ${res.status}`);
-  const data = (await res.json()) as Record<string, unknown>;
-  const fetchObj = data.fetch as { status?: string } | undefined;
+  const data = (await res.json().catch(() => null)) as Record<string, unknown> | null;
+  const fetchObj = data?.fetch as { status?: string } | undefined;
   if (fetchObj?.status && fetchObj.status.toLowerCase().includes('error')) {
     throw new Error(fetchObj.status);
+  }
+  if (!res.ok || !data) {
+    throw new Error(`SimBrief returned HTTP ${res.status}. Verify your Username or Pilot ID.`);
   }
   return data;
 }
@@ -118,30 +114,46 @@ async function directFetchWeatherAtis(params: {
     const prefix = `${icao}_`;
     const broadcasts: AtisBroadcast[] = Array.isArray(atisList)
       ? atisList
-          .filter((e: { callsign?: string }) => typeof e.callsign === 'string' && e.callsign.toUpperCase().startsWith(prefix))
-          .map((m: { callsign: string; atis_code?: string; frequency?: string; text_atis?: string[] }) => {
-            const cs = m.callsign.toUpperCase();
-            const type = cs.includes('_D_') || cs.includes('DEP') ? 'departure' : cs.includes('_A_') || cs.includes('ARR') ? 'arrival' : 'combined';
-            return {
-              type,
-              code: m.atis_code || '',
-              callsign: m.callsign,
-              frequency: m.frequency || '',
-              text: Array.isArray(m.text_atis) ? m.text_atis.join(' ') : '',
-              source: 'VATSIM Live ATIS',
-            };
-          })
+          .filter(
+            (e: { callsign?: string }) =>
+              typeof e.callsign === 'string' && e.callsign.toUpperCase().startsWith(prefix)
+          )
+          .map(
+            (m: {
+              callsign: string;
+              atis_code?: string;
+              frequency?: string;
+              text_atis?: string[];
+            }) => {
+              const cs = m.callsign.toUpperCase();
+              const type =
+                cs.includes('_D_') || cs.includes('DEP')
+                  ? 'departure'
+                  : cs.includes('_A_') || cs.includes('ARR')
+                  ? 'arrival'
+                  : 'combined';
+              return {
+                type,
+                code: m.atis_code || '',
+                callsign: m.callsign,
+                frequency: m.frequency || '',
+                text: Array.isArray(m.text_atis) ? m.text_atis.join(' ') : '',
+                source: 'VATSIM Live ATIS',
+              };
+            }
+          )
       : [];
     return {
       icao,
       source: 'vatsim',
       sourceLabel: 'VATSIM Network',
       status: broadcasts.length > 0 ? 'live' : metar ? 'metar_only' : 'fallback',
-      note: broadcasts.length > 0
-        ? `Found ${broadcasts.length} active VATSIM ATIS station(s) for ${icao}.`
-        : metar
-        ? `No active VATSIM ATIS online at ${icao}. Live VATSIM METAR loaded.`
-        : 'Using SimBrief OFP weather (run Desktop Electron app for unrestricted backend proxy).',
+      note:
+        broadcasts.length > 0
+          ? `Found ${broadcasts.length} active VATSIM ATIS station(s) for ${icao}.`
+          : metar
+          ? `No active VATSIM ATIS online at ${icao}. Live VATSIM METAR loaded.`
+          : 'Using SimBrief OFP weather.',
       metar,
       taf: '',
       atisBroadcasts: broadcasts,
@@ -160,24 +172,36 @@ async function directFetchWeatherAtis(params: {
     const prefix = `${icao}_`;
     const broadcasts: AtisBroadcast[] = Array.isArray(atcs)
       ? atcs
-          .filter((a: { callsign?: string; atis?: { lines?: string[] } }) => typeof a.callsign === 'string' && a.callsign.toUpperCase().startsWith(prefix) && a.atis?.lines?.length)
-          .map((m: { callsign: string; frequency?: number; atis: { revision?: string; lines: string[] } }) => ({
-            type: 'combined',
-            code: m.atis.revision || '',
-            callsign: m.callsign,
-            frequency: m.frequency ? String(m.frequency) : '',
-            text: m.atis.lines.join(' '),
-            source: 'IVAO Live ATC ATIS',
-          }))
+          .filter(
+            (a: { callsign?: string; atis?: { lines?: string[] } }) =>
+              typeof a.callsign === 'string' &&
+              a.callsign.toUpperCase().startsWith(prefix) &&
+              a.atis?.lines?.length
+          )
+          .map(
+            (m: {
+              callsign: string;
+              frequency?: number;
+              atis: { revision?: string; lines: string[] };
+            }) => ({
+              type: 'combined',
+              code: m.atis.revision || '',
+              callsign: m.callsign,
+              frequency: m.frequency ? String(m.frequency) : '',
+              text: m.atis.lines.join(' '),
+              source: 'IVAO Live ATC ATIS',
+            })
+          )
       : [];
     return {
       icao,
       source: 'ivao',
       sourceLabel: 'IVAO Network',
       status: broadcasts.length > 0 ? 'live' : metar ? 'metar_only' : 'fallback',
-      note: broadcasts.length > 0
-        ? `Found ${broadcasts.length} active IVAO ATC ATIS broadcast(s) at ${icao}.`
-        : 'No active IVAO ATIS at this station. Loaded live METAR fallback.',
+      note:
+        broadcasts.length > 0
+          ? `Found ${broadcasts.length} active IVAO ATC ATIS broadcast(s) at ${icao}.`
+          : 'No active IVAO ATIS at this station. Loaded live METAR fallback.',
       metar,
       taf: '',
       atisBroadcasts: broadcasts,
@@ -189,12 +213,23 @@ async function directFetchWeatherAtis(params: {
     if (params.sayIntentionsKey?.trim()) {
       try {
         const res = await fetch(
-          `https://portal.sayintentions.ai/api/mep/getWX?key=${encodeURIComponent(params.sayIntentionsKey.trim())}&icao=${encodeURIComponent(icao)}`
+          `https://portal.sayintentions.ai/api/mep/getWX?key=${encodeURIComponent(
+            params.sayIntentionsKey.trim()
+          )}&icao=${encodeURIComponent(icao)}`
         );
         if (res.ok) {
           const si = await res.json();
           const broadcasts: AtisBroadcast[] = si?.atis
-            ? [{ type: 'combined', code: '', callsign: `${icao} SAYINTENTIONS`, frequency: 'SI WX API', text: si.atis, source: 'SayIntentions.AI' }]
+            ? [
+                {
+                  type: 'combined',
+                  code: '',
+                  callsign: `${icao} SAYINTENTIONS`,
+                  frequency: 'SI WX API',
+                  text: si.atis,
+                  source: 'SayIntentions.AI',
+                },
+              ]
             : [];
           return {
             icao,
@@ -218,7 +253,7 @@ async function directFetchWeatherAtis(params: {
       source: 'sayintentions',
       sourceLabel: 'SayIntentions.AI',
       status: 'needs_key',
-      note: 'Add your SayIntentions.AI Pilot API key in Settings (or run the Desktop Electron app to bypass browser CORS).',
+      note: 'Add your SayIntentions.AI Pilot API key in Settings to fetch live SayIntentions WX & ATIS.',
       metar,
       taf: '',
       atisBroadcasts: [],
@@ -226,7 +261,7 @@ async function directFetchWeatherAtis(params: {
     };
   }
 
-  // Real World & BeyondATC direct preview fallback (VATSIM METAR + FAA D-ATIS)
+  // Real World (VATSIM METAR + FAA D-ATIS fallback)
   const [metar, datisRaw] = await Promise.all([
     tryVatsimMetar(),
     fetch(`https://datis.clowd.io/api/${encodeURIComponent(icao)}`)
@@ -249,17 +284,15 @@ async function directFetchWeatherAtis(params: {
 
   return {
     icao,
-    source: params.source,
-    sourceLabel: params.source === 'beyondatc' ? 'BeyondATC' : 'Real World (D-ATIS / METAR)',
+    source: 'realworld',
+    sourceLabel: 'Real World (NOAA / D-ATIS)',
     status: broadcasts.length > 0 ? 'live' : metar ? 'metar_only' : 'fallback',
     note:
-      params.source === 'beyondatc'
-        ? 'Preview Mode: BeyondATC local Player.log scanning runs in the Electron Desktop app. Use Paste ATIS/METAR to decode BeyondATC ATIS immediately.'
-        : broadcasts.length > 0
+      broadcasts.length > 0
         ? `Live FAA D-ATIS and METAR loaded for ${icao}.`
         : metar
-        ? `Live METAR loaded for ${icao}. No public D-ATIS feed for this airport — switch to VATSIM/IVAO or paste custom ATIS.`
-        : 'Preview Mode: Using embedded SimBrief OFP weather (full NOAA/D-ATIS proxy runs inside the Electron Desktop app).',
+        ? `Live METAR loaded for ${icao}. No public D-ATIS feed for this airport — switch to VATSIM, IVAO, or SayIntentions.AI.`
+        : 'Using embedded SimBrief OFP weather.',
     metar,
     taf: '',
     atisBroadcasts: broadcasts,
@@ -289,7 +322,6 @@ export async function fetchWeatherAndAtis(params: {
   source: WeatherSourceId;
   sayIntentionsKey?: string;
   atisRelayKey?: string;
-  beyondAtcLogPath?: string;
 }): Promise<WeatherAtisResult> {
   if (window.briefingX) {
     return window.briefingX.fetchWeatherAtis(params);
@@ -302,72 +334,6 @@ export async function fetchWeatherAndAtis(params: {
   } catch {
     return directFetchWeatherAtis(params);
   }
-}
-
-export async function requestOpenAITts(params: {
-  text: string;
-  apiKey: string;
-  model?: string;
-  voice?: string;
-  speed?: number;
-}): Promise<{ mimeType: string; base64: string }> {
-  if (window.briefingX) {
-    return window.briefingX.synthesizeOpenAITts(params);
-  }
-  if (!isStandaloneArtifact()) {
-    return postApi<{ mimeType: string; base64: string }>('/api/tts/openai', params);
-  }
-  const res = await fetch('https://api.openai.com/v1/audio/speech', {
-    method: 'POST',
-    headers: {
-      Authorization: `Bearer ${params.apiKey}`,
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify({
-      model: params.model || 'gpt-4o-mini-tts',
-      voice: params.voice || 'onyx',
-      input: params.text,
-      speed: params.speed || 1.0,
-      response_format: 'mp3',
-    }),
-  });
-  if (!res.ok) throw new Error(`OpenAI TTS HTTP ${res.status}`);
-  const buf = new Uint8Array(await res.arrayBuffer());
-  let binary = '';
-  for (let i = 0; i < buf.length; i++) binary += String.fromCharCode(buf[i]);
-  return { mimeType: 'audio/mpeg', base64: btoa(binary) };
-}
-
-export async function requestElevenLabsTts(params: {
-  text: string;
-  apiKey: string;
-  voiceId?: string;
-  modelId?: string;
-}): Promise<{ mimeType: string; base64: string }> {
-  if (window.briefingX) {
-    return window.briefingX.synthesizeElevenLabsTts(params);
-  }
-  if (!isStandaloneArtifact()) {
-    return postApi<{ mimeType: string; base64: string }>('/api/tts/elevenlabs', params);
-  }
-  const voiceId = params.voiceId || 'JBFqnCBsd6RMkjVDRZzb';
-  const res = await fetch(`https://api.elevenlabs.io/v1/text-to-speech/${encodeURIComponent(voiceId)}`, {
-    method: 'POST',
-    headers: {
-      'xi-api-key': params.apiKey,
-      'Content-Type': 'application/json',
-      Accept: 'audio/mpeg',
-    },
-    body: JSON.stringify({
-      text: params.text,
-      model_id: params.modelId || 'eleven_turbo_v2_5',
-    }),
-  });
-  if (!res.ok) throw new Error(`ElevenLabs TTS HTTP ${res.status}`);
-  const buf = new Uint8Array(await res.arrayBuffer());
-  let binary = '';
-  for (let i = 0; i < buf.length; i++) binary += String.fromCharCode(buf[i]);
-  return { mimeType: 'audio/mpeg', base64: btoa(binary) };
 }
 
 export async function fetchSimBridgeStatus(): Promise<SimBridgeStatus | null> {
@@ -403,4 +369,3 @@ export function subscribeUpdaterEvents(callback: (state: UpdaterState) => void):
   if (!window.briefingX?.onUpdaterEvent) return () => {};
   return window.briefingX.onUpdaterEvent(callback);
 }
-
