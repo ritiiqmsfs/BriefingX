@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
-import { Layers, Maximize2, Radio, ZoomIn, ZoomOut } from 'lucide-react';
+import { Crosshair, Layers, Maximize2, Minimize2, Radio, ZoomIn, ZoomOut } from 'lucide-react';
 import type { AirportInfo, ProcedureFix, ProcedureInfo } from '../types/aviation';
 import { parseRunwayHeading } from '../engine/metarDecoder';
 
@@ -13,6 +13,8 @@ interface ProcedureMapSnippetProps {
   activeRunway: string;
   selectedFixIdent: string | null;
   hoveredFixIdent: string | null;
+  isExpanded: boolean;
+  onToggleExpand: () => void;
   onSelectFix: (ident: string | null) => void;
   onHoverFix: (ident: string | null) => void;
 }
@@ -55,6 +57,8 @@ export function ProcedureMapSnippet({
   activeRunway,
   selectedFixIdent,
   hoveredFixIdent,
+  isExpanded,
+  onToggleExpand,
   onSelectFix,
   onHoverFix,
 }: ProcedureMapSnippetProps) {
@@ -371,8 +375,23 @@ export function ProcedureMapSnippet({
     map.fitBounds(bounds, { padding: [46, 54], maxZoom: 12, animate: true });
   };
 
+  // Re-measure Leaflet canvas and re-fit smoothly whenever Expanded Mode toggles
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
+    const raf = requestAnimationFrame(() => {
+      map.invalidateSize({ animate: false });
+      if (nodes.length > 1) {
+        const bounds = L.latLngBounds(nodes.map((n) => L.latLng(n.lat, n.lon)));
+        map.fitBounds(bounds, { padding: [54, 62], maxZoom: 12, animate: false });
+        setZoomLevel(map.getZoom());
+      }
+    });
+    return () => cancelAnimationFrame(raf);
+  }, [isExpanded, nodes]);
+
   return (
-    <div className="bx-leaflet-wrap">
+    <div className={`bx-leaflet-wrap ${isExpanded ? 'is-expanded' : ''}`}>
       <div
         ref={containerRef}
         className="bx-leaflet-canvas"
@@ -430,17 +449,32 @@ export function ProcedureMapSnippet({
             className="btn btn-sm"
             style={{ padding: '5px 8px' }}
             onClick={handleFit}
-            title="Fit Procedure"
+            title="Center & Fit Procedure"
             aria-label="Fit Map"
           >
-            <Maximize2 size={14} />
+            <Crosshair size={14} />
+          </button>
+          <button
+            id="map-expand-btn"
+            type="button"
+            className={`btn btn-sm ${isExpanded ? 'btn-accent' : ''}`}
+            style={{ padding: '5px 8px' }}
+            onClick={onToggleExpand}
+            title={isExpanded ? 'Exit Fullscreen Map (Esc)' : 'Expand Map Fullscreen'}
+            aria-label={isExpanded ? 'Collapse Map' : 'Expand Map'}
+          >
+            {isExpanded ? <Minimize2 size={14} /> : <Maximize2 size={14} />}
           </button>
         </div>
       </div>
 
       {/* Subtle Bottom-Left Scale / Hint Pill */}
       <div className="bx-map-footnote">
-        <span>Scroll to zoom · Drag to pan · Zoom in for dense fixes</span>
+        <span>
+          {isExpanded
+            ? 'Expanded Map · Press Esc or click Collapse to exit'
+            : 'Scroll to zoom · Drag to pan · Click ⤢ to expand'}
+        </span>
       </div>
     </div>
   );

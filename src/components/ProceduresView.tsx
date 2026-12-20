@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type {
   ArrivalMissedApproachPlan,
   DecodedAtis,
@@ -25,15 +25,26 @@ export function ProceduresView({
 }: ProceduresViewProps) {
   const [selectedFixIdent, setSelectedFixIdent] = useState<string | null>(null);
   const [hoveredFixIdent, setHoveredFixIdent] = useState<string | null>(null);
+  const [isMapExpanded, setIsMapExpanded] = useState(false);
 
   const isDep = phase === 'departure';
   const proc = isDep ? flight.sid : flight.star;
   const airport = isDep ? flight.origin : flight.destination;
   const activeIdent = hoveredFixIdent || selectedFixIdent;
 
+  // Close expanded fullscreen map cleanly with Escape key
+  useEffect(() => {
+    if (!isMapExpanded) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setIsMapExpanded(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [isMapExpanded]);
+
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
-      {/* Single Clean Header — zero repeated KPI strips or redundant banners */}
+      {/* Single Clean Header */}
       <div className="section-head">
         <div>
           <h1 className="section-title">
@@ -52,8 +63,17 @@ export function ProceduresView({
         </span>
       </div>
 
+      {/* Backdrop Scrim when Map is Expanded Fullscreen */}
+      {isMapExpanded && (
+        <div
+          className="proc-expand-scrim"
+          onClick={() => setIsMapExpanded(false)}
+          aria-hidden="true"
+        />
+      )}
+
       {/* Side-by-Side EFB Cockpit Split: Real Interactive Map (Left) + Synced Waypoints (Right) */}
-      <section className="panel proc-split-panel">
+      <section className={`panel proc-split-panel ${isMapExpanded ? 'is-expanded' : ''}`}>
         <div className="proc-map-col">
           <ProcedureMapSnippet
             phase={phase}
@@ -63,6 +83,8 @@ export function ProceduresView({
             activeRunway={activeRunway}
             selectedFixIdent={selectedFixIdent}
             hoveredFixIdent={hoveredFixIdent}
+            isExpanded={isMapExpanded}
+            onToggleExpand={() => setIsMapExpanded((v) => !v)}
             onSelectFix={setSelectedFixIdent}
             onHoverFix={setHoveredFixIdent}
           />
@@ -70,7 +92,9 @@ export function ProceduresView({
 
         <aside className="proc-list-col" aria-label="Procedure Waypoints">
           <div className="panel-bar" style={{ padding: '12px 16px' }}>
-            <h2 className="panel-bar-title">Waypoints</h2>
+            <h2 className="panel-bar-title">
+              {isMapExpanded ? `${proc.ident} Waypoints` : 'Waypoints'}
+            </h2>
             <span className="k-label">{isDep ? 'Climb' : 'Descent'}</span>
           </div>
 

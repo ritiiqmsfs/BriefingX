@@ -48,11 +48,13 @@ import { FlightImportModal } from './components/FlightImportModal';
 import { OverviewView, type NavSection } from './components/OverviewView';
 import { ProceduresView } from './components/ProceduresView';
 import { SettingsModal } from './components/SettingsModal';
+import { TutorialOverlay } from './components/TutorialOverlay';
 import { WeatherAtisView } from './components/WeatherAtisView';
 import { WeightsFuelView } from './components/WeightsFuelView';
 
 const STORAGE_KEY = 'briefingx_settings_v4';
 const LAST_SEEN_VERSION_KEY = 'briefingx_last_seen_version';
+const TUTORIAL_SEEN_KEY = 'briefingx_tutorial_completed_v1';
 const VALID_SOURCES: WeatherSourceId[] = ['realworld', 'vatsim', 'ivao', 'sayintentions'];
 
 const DEFAULT_SETTINGS: AppSettings = {
@@ -166,8 +168,18 @@ export function App() {
   const [changelogOpen, setChangelogOpen] = useState(false);
   const [changelogJustUpdated, setChangelogJustUpdated] = useState(false);
   const [pendingChangelog, setPendingChangelog] = useState<PendingChangelog | null>(null);
+  const [tutorialOpen, setTutorialOpen] = useState(false);
 
   const startupFetchedRef = useRef(false);
+
+  const handleCloseTutorial = useCallback(() => {
+    setTutorialOpen(false);
+    try {
+      localStorage.setItem(TUTORIAL_SEEN_KEY, '1');
+    } catch {
+      // Ignore storage error
+    }
+  }, []);
 
   const updateSettings = useCallback((patch: Partial<AppSettings>) => {
     setSettings((prev) => {
@@ -175,6 +187,9 @@ export function App() {
       persistNonSecretSettings(next);
       return next;
     });
+    if (typeof patch.simbriefUsername === 'string') {
+      setSimbriefInput(patch.simbriefUsername);
+    }
   }, []);
 
   const handleSaveSecret = useCallback(
@@ -227,10 +242,11 @@ export function App() {
       })();
     }
 
-    // Check if the app just restarted after an update and show the Changelog automatically
+    // Check if the app just restarted after an update (show Changelog) or is on first launch (show Tutorial)
     consumePendingChangelog().then((pending) => {
       try {
         const lastSeen = localStorage.getItem(LAST_SEEN_VERSION_KEY);
+        const tutorialDone = Boolean(localStorage.getItem(TUTORIAL_SEEN_KEY));
         const hadPriorInstall = Boolean(
           localStorage.getItem('briefingx_settings_v4') ||
             localStorage.getItem('briefingx_settings_v3') ||
@@ -238,11 +254,13 @@ export function App() {
             localStorage.getItem('briefingx_settings_v1')
         );
 
+        let showedChangelog = false;
         if (pending) {
           setPendingChangelog(pending);
           setChangelogJustUpdated(true);
           setChangelogOpen(true);
           localStorage.setItem(LAST_SEEN_VERSION_KEY, APP_VERSION);
+          showedChangelog = true;
         } else if (lastSeen !== APP_VERSION && (lastSeen !== null || hadPriorInstall)) {
           setPendingChangelog({
             version: APP_VERSION,
@@ -251,8 +269,13 @@ export function App() {
           setChangelogJustUpdated(true);
           setChangelogOpen(true);
           localStorage.setItem(LAST_SEEN_VERSION_KEY, APP_VERSION);
+          showedChangelog = true;
         } else if (!lastSeen) {
           localStorage.setItem(LAST_SEEN_VERSION_KEY, APP_VERSION);
+        }
+
+        if (!showedChangelog && !tutorialDone) {
+          setTutorialOpen(true);
         }
       } catch {
         // Ignore storage errors
@@ -713,6 +736,7 @@ export function App() {
 
               {section === 'weather' && (
                 <WeatherAtisView
+                  key={`${flight.id}-${phase}`}
                   phase={phase}
                   flight={flight}
                   icao={isDep ? flight.origin.icao : flight.destination.icao}
@@ -738,6 +762,7 @@ export function App() {
 
               {section === 'procedures' && arrMissed && (
                 <ProceduresView
+                  key={`${flight.id}-${phase}`}
                   phase={phase}
                   theme={settings.theme}
                   flight={flight}
@@ -802,6 +827,9 @@ export function App() {
           setChangelogJustUpdated(false);
           setChangelogOpen(true);
         }}
+        onStartTutorial={() => {
+          setTutorialOpen(true);
+        }}
       />
 
       <ChangelogModal
@@ -809,6 +837,13 @@ export function App() {
         onClose={() => setChangelogOpen(false)}
         justUpdated={changelogJustUpdated}
         pendingInfo={pendingChangelog}
+      />
+
+      <TutorialOverlay
+        open={tutorialOpen}
+        hasFlight={Boolean(flight)}
+        onNavigate={navigateTo}
+        onClose={handleCloseTutorial}
       />
 
       {/* Visible 5-Second Restart Countdown Dialog before Silent Auto-Update Install */}

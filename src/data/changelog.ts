@@ -8,9 +8,28 @@ export interface ChangelogEntry {
   }[];
 }
 
-export const APP_VERSION = '1.0.8';
+export const APP_VERSION = '1.0.9';
 
 export const APP_CHANGELOG: ChangelogEntry[] = [
+  {
+    version: '1.0.9',
+    date: '2026-12-20',
+    title: 'Interactive First-Run Tutorial & Fullscreen Expand Map Fix',
+    changes: [
+      {
+        tag: 'NEW',
+        text: 'Added an interactive 6-step First-Run Guided Tutorial with live UI spotlight highlighting that walks through every briefing module on first launch — and can be restarted anytime from Settings.',
+      },
+      {
+        tag: 'FIXED',
+        text: 'Fixed the Expand Map button (⤢) on SID/STAR charts so it now expands the interactive map and synced Waypoints sidebar into full-viewport mode (press Esc or click Collapse to exit), alongside a dedicated Center/Fit Procedure crosshair button.',
+      },
+      {
+        tag: 'FIXED',
+        text: 'Reset runway length, DRY/WET surface detection, and active waypoint/METAR selections automatically when switching between Departure and Arrival or loading a new SimBrief OFP.',
+      },
+    ],
+  },
   {
     version: '1.0.8',
     date: '2026-12-20',

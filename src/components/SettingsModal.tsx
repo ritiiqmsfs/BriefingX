@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Download, FileText, Lock, Moon, RefreshCw, Sun, Trash2, X } from 'lucide-react';
+import { BookOpen, Download, FileText, Lock, Moon, RefreshCw, Sun, Trash2, X } from 'lucide-react';
 import { APP_VERSION } from '../data/changelog';
 import type {
   AppSettings,
@@ -20,6 +20,7 @@ interface SettingsModalProps {
   onCheckUpdates: () => void;
   onInstallUpdate: () => void;
   onOpenChangelog: () => void;
+  onStartTutorial: () => void;
 }
 
 export function SettingsModal({
@@ -34,6 +35,7 @@ export function SettingsModal({
   onCheckUpdates,
   onInstallUpdate,
   onOpenChangelog,
+  onStartTutorial,
 }: SettingsModalProps) {
   const [siDraft, setSiDraft] = useState('');
   const [relayDraft, setRelayDraft] = useState('');
@@ -363,7 +365,19 @@ export function SettingsModal({
             </div>
           </div>
 
-          <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
+            <button
+              id="settings-start-tutorial-btn"
+              type="button"
+              className="btn"
+              onClick={() => {
+                onClose();
+                onStartTutorial();
+              }}
+            >
+              <BookOpen size={14} />
+              Start Tutorial
+            </button>
             <button type="button" className="btn btn-accent" onClick={onClose}>
               Done
             </button>

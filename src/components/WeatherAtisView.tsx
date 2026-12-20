@@ -188,6 +188,7 @@ export function WeatherAtisView({
 
           {/* Graphical Runway Briefing with Margins & True Meteorological Windbarb */}
           <RunwayBriefingGraphic
+            key={`${flight.id}-${phase}-${activeRunway}`}
             phase={phase}
             flight={flight}
             activeRunway={activeRunway}
