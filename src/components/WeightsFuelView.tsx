@@ -1,9 +1,27 @@
-import { useMemo, useState } from 'react';
-import { Check, Copy } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
+import { Check, Copy, RotateCcw } from 'lucide-react';
 import type { FlightPlan } from '../types/aviation';
+import { copyTextToClipboard } from '../engine/apiClient';
 
 interface WeightsFuelViewProps {
   flight: FlightPlan;
+}
+
+type McduPageId = 'initb' | 'load' | 'fuel';
+type McduColor = 'cyan' | 'green' | 'amber' | 'danger' | 'white' | 'muted';
+
+interface McduSideSpec {
+  label: string;
+  value: string;
+  color: McduColor;
+  copyValue?: string;
+  onPress?: () => void;
+  hint?: string;
+}
+
+interface McduRowSpec {
+  left: McduSideSpec;
+  right: McduSideSpec;
 }
 
 function padR(str: string, len: number): string {
@@ -22,36 +40,84 @@ function formatFuelTime(fuelVal: number, avgFlow: number): string {
   return `${String(h).padStart(2, '0')}${String(m).padStart(2, '0')}`;
 }
 
+function formatMinutesHHMM(totalMin: number): string {
+  const safe = Math.max(0, Math.round(totalMin));
+  const h = Math.floor(safe / 60);
+  const m = safe % 60;
+  return `${String(h).padStart(2, '0')}${String(m).padStart(2, '0')}`;
+}
+
+function signedNum(n: number): string {
+  return `${n >= 0 ? '+' : ''}${n.toLocaleString()}`;
+}
+
+const MCDU_PAGE_ORDER: McduPageId[] = ['initb', 'load', 'fuel'];
+
 export function WeightsFuelView({ flight }: WeightsFuelViewProps) {
   const [viewMode, setViewMode] = useState<'paper' | 'mcdu'>('paper');
-  const [mcduPage, setMcduPage] = useState<'initb' | 'load'>('initb');
-  const [copied, setCopied] = useState(false);
+  const [mcduPage, setMcduPage] = useState<McduPageId>('initb');
+  const [mcduDim, setMcduDim] = useState(false);
+  const [aocAccepted, setAocAccepted] = useState(true);
+  const [scratchpadMsg, setScratchpadMsg] = useState<{
+    text: string;
+    tone: 'amber' | 'cyan' | 'green' | 'danger';
+  } | null>(null);
+  const [hoveredLsk, setHoveredLsk] = useState<string | null>(null);
+
+  const [copiedAcars, setCopiedAcars] = useState(false);
+  const [copiedChipId, setCopiedChipId] = useState<string | null>(null);
+
+  // Optional Last Minute Changes (LMC) — defaults cleanly to NIL (0)
+  const [lmcPaxDelta, setLmcPaxDelta] = useState(0);
+  const [lmcCargoDelta, setLmcCargoDelta] = useState(0);
+
+  useEffect(() => {
+    setLmcPaxDelta(0);
+    setLmcCargoDelta(0);
+    setScratchpadMsg(null);
+    setAocAccepted(true);
+  }, [flight.id]);
 
   const w = flight.weights;
   const f = flight.fuel;
   const u = w.unit.toUpperCase();
   const shortUnit = w.unit === 'kgs' ? 'KG' : 'LB';
+  const cargoStep = w.unit === 'kgs' ? 100 : 200;
+  const lmcMaxAllowed = w.unit === 'kgs' ? 500 : 1100;
 
-  // Derived airline loadsheet figures
+  // Derived airline loadsheet figures (including live LMC adjustments)
   const stats = useMemo(() => {
-    const paxWeightTotal = w.paxCount * w.paxWeightEach;
-    const compartmentsTotal = w.bagWeightTotal + w.cargoWeight;
+    const lmcPaxWeight = lmcPaxDelta * w.paxWeightEach;
+    const lmcTotalWeight = lmcPaxWeight + lmcCargoDelta;
+
+    const effPaxCount = Math.max(0, w.paxCount + lmcPaxDelta);
+    const paxWeightTotal = Math.max(0, w.paxCount * w.paxWeightEach + lmcPaxWeight);
+    const effCargoWeight = Math.max(0, w.cargoWeight + lmcCargoDelta);
+    const compartmentsTotal = w.bagWeightTotal + effCargoWeight;
+    const effPayload = Math.max(0, w.payloadTotal + lmcTotalWeight);
+
+    const effZfw = Math.max(w.oew, w.estZfw + lmcTotalWeight);
+    const effTow = Math.max(effZfw, w.estTow + lmcTotalWeight);
+    const effLdw = Math.max(effZfw, w.estLdw + lmcTotalWeight);
+
     const takeoffFuel = Math.max(0, f.blockFuel - f.taxiFuel);
-    const zfwMargin = w.maxZfw - w.estZfw;
-    const towMargin = w.maxTow - w.estTow;
-    const ldwMargin = w.maxLdw - w.estLdw;
+    const zfwMargin = w.maxZfw - effZfw;
+    const towMargin = w.maxTow - effTow;
+    const ldwMargin = w.maxLdw - effLdw;
 
     const minMargin = Math.min(zfwMargin, towMargin, ldwMargin);
     const limiting =
       minMargin === zfwMargin ? 'ZFW' : minMargin === ldwMargin ? 'LDW' : 'TOW';
 
     // Realistic %MAC CG estimation based on payload & fuel ratio
-    const payloadRatio = w.maxZfw > w.oew ? (w.estZfw - w.oew) / (w.maxZfw - w.oew) : 0.7;
+    const payloadRatio = w.maxZfw > w.oew ? (effZfw - w.oew) / (w.maxZfw - w.oew) : 0.7;
     const zfwCg = Math.round((25.5 + payloadRatio * 4.2) * 10) / 10;
     const towCg = Math.round((zfwCg - 0.6) * 10) / 10;
     const trimDeg = Math.round((28.0 - towCg) * 0.35 * 10) / 10;
     const trimLabel =
       trimDeg >= 0 ? `UP ${Math.abs(trimDeg).toFixed(1)}` : `DN ${Math.abs(trimDeg).toFixed(1)}`;
+    const trimCompact =
+      trimDeg >= 0 ? `UP${Math.abs(trimDeg).toFixed(1)}` : `DN${Math.abs(trimDeg).toFixed(1)}`;
 
     const minDiversion = f.alternateFuel + f.finalReserveFuel;
     const holdingMargin = f.estLandingFuel - minDiversion;
@@ -67,8 +133,17 @@ export function WeightsFuelView({ flight }: WeightsFuelViewProps) {
     ).padStart(2, '0')}Z`;
 
     return {
+      lmcPaxWeight,
+      lmcTotalWeight,
+      lmcExceedsThreshold: Math.abs(lmcTotalWeight) > lmcMaxAllowed,
+      effPaxCount,
       paxWeightTotal,
+      effCargoWeight,
       compartmentsTotal,
+      effPayload,
+      effZfw,
+      effTow,
+      effLdw,
       takeoffFuel,
       zfwMargin,
       towMargin,
@@ -78,18 +153,24 @@ export function WeightsFuelView({ flight }: WeightsFuelViewProps) {
       zfwCg,
       towCg,
       trimLabel,
+      trimCompact,
       minDiversion,
       holdingMargin,
       contPct,
       dateStr,
       timeStr,
     };
-  }, [w, f]);
+  }, [w, f, lmcPaxDelta, lmcCargoDelta, lmcMaxAllowed]);
 
-  // Authentic ACARS / Loadmaster plaintext block for paper sheet & clipboard copy
-  const paperLines = useMemo(() => {
+  // Authentic ACARS plaintext dispatch loadsheet for Copy ACARS
+  const acarsText = useMemo(() => {
     const line = '--------------------------------------------------------------';
     const dbl = '==============================================================';
+    const lmcSummary =
+      stats.lmcTotalWeight === 0
+        ? 'NIL'
+        : `PAX ${lmcPaxDelta >= 0 ? '+' : ''}${lmcPaxDelta} / CGO ${lmcCargoDelta >= 0 ? '+' : ''}${lmcCargoDelta}${shortUnit} (NET ${stats.lmcTotalWeight >= 0 ? '+' : ''}${stats.lmcTotalWeight}${shortUnit})`;
+
     return [
       dbl,
       `LOADSHEET              FINAL             EDNO 01   OPS DISPATCH`,
@@ -104,45 +185,385 @@ export function WeightsFuelView({ flight }: WeightsFuelViewProps) {
       )}${padR(stats.dateStr, 11)}${stats.timeStr}`,
       line,
       `WEIGHT DISTRIBUTION (${shortUnit})`,
-      `LOAD IN COMPARTMENTS .... ${padL(String(stats.compartmentsTotal), 7)}   BAGS ${w.bagWeightTotal} / CGO ${w.cargoWeight}`,
-      `PASSENGER / CABIN BAG ... ${padL(String(stats.paxWeightTotal), 7)}   PAX ${w.paxCount} (${w.paxWeightEach}${shortUnit}/EA) · ${w.bagCount} BAGS`,
-      `TOTAL TRAFFIC LOAD ...... ${padL(String(w.payloadTotal), 7)}`,
+      `LOAD IN COMPARTMENTS .... ${padL(String(stats.compartmentsTotal), 7)}   BAGS ${w.bagWeightTotal} / CGO ${stats.effCargoWeight}`,
+      `PASSENGER / CABIN BAG ... ${padL(String(stats.paxWeightTotal), 7)}   PAX ${stats.effPaxCount} (${w.paxWeightEach}${shortUnit}/EA) · ${w.bagCount} BAGS`,
+      `TOTAL TRAFFIC LOAD ...... ${padL(String(stats.effPayload), 7)}`,
       `DRY OPERATING WEIGHT .... ${padL(String(w.oew), 7)}`,
       line,
-      `ZERO FUEL WEIGHT ACTUAL   ${padL(String(w.estZfw), 7)}   MAX ${padL(
+      `ZERO FUEL WEIGHT ACTUAL   ${padL(String(stats.effZfw), 7)}   MAX ${padL(
         String(w.maxZfw),
         7
       )}   [${stats.zfwMargin >= 0 ? '+' : ''}${stats.zfwMargin}]`,
       `TAKE OFF FUEL ........... ${padL(String(stats.takeoffFuel), 7)}   BLOCK ${f.blockFuel} / TAXI ${f.taxiFuel}`,
-      `TAKE OFF WEIGHT ACTUAL    ${padL(String(w.estTow), 7)}   MAX ${padL(
+      `TAKE OFF WEIGHT ACTUAL    ${padL(String(stats.effTow), 7)}   MAX ${padL(
         String(w.maxTow),
         7
       )}   [${stats.towMargin >= 0 ? '+' : ''}${stats.towMargin}]`,
       `TRIP FUEL ............... ${padL(String(f.tripFuel), 7)}   CONT ${f.contingencyFuel} / EXTRA ${f.extraFuel}`,
-      `LANDING WEIGHT ACTUAL     ${padL(String(w.estLdw), 7)}   MAX ${padL(
+      `LANDING WEIGHT ACTUAL     ${padL(String(stats.effLdw), 7)}   MAX ${padL(
         String(w.maxLdw),
         7
       )}   [${stats.ldwMargin >= 0 ? '+' : ''}${stats.ldwMargin}]`,
       line,
       `UNDERLOAD BEFORE LMC .... ${padL(String(stats.minMargin), 7)}   LIMITING: ${stats.limiting}`,
+      `LMC ..................... ${lmcSummary}`,
       `BALANCE & TRIM .......... MACZFW ${stats.zfwCg.toFixed(1)}%   MACTOW ${stats.towCg.toFixed(1)}%   THS ${stats.trimLabel}`,
       `ALTN ${flight.alternate?.icao || 'NONE'} FUEL ${f.alternateFuel} · FINRES ${f.finalReserveFuel} · EST LDG FUEL ${f.estLandingFuel}`,
       dbl,
     ].join('\n');
-  }, [flight, w, f, stats, shortUnit]);
+  }, [flight, w, f, stats, shortUnit, lmcPaxDelta, lmcCargoDelta]);
 
-  const handleCopy = async () => {
-    try {
-      await navigator.clipboard.writeText(paperLines);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 1800);
-    } catch {
-      // Ignore
+  const toK = (val: number) => (val / 1000).toFixed(1);
+
+  const flashScratchpad = (text: string, tone: 'amber' | 'cyan' | 'green' | 'danger' = 'cyan') => {
+    setScratchpadMsg({ text, tone });
+  };
+
+  const handleCopyAcars = async () => {
+    const ok = await copyTextToClipboard(acarsText);
+    if (ok) {
+      setCopiedAcars(true);
+      flashScratchpad('ACARS LOADSHEET COPIED TO CLIPBOARD', 'green');
+      window.setTimeout(() => setCopiedAcars(false), 2200);
+    } else {
+      flashScratchpad('CLIPBOARD UNAVAILABLE', 'danger');
     }
   };
 
-  // Tonnes formatting for Airbus/Boeing MCDU (e.g. 62118 kg -> 62.1, or 168480 lb -> 168.5)
-  const toK = (val: number) => (val / 1000).toFixed(1);
+  const handleCopyFmsValue = async (value: string, label: string, chipId?: string) => {
+    const ok = await copyTextToClipboard(value);
+    if (ok) {
+      flashScratchpad(`COPIED ${label}: ${value}`, 'cyan');
+      if (chipId) {
+        setCopiedChipId(chipId);
+        window.setTimeout(() => {
+          setCopiedChipId((curr) => (curr === chipId ? null : curr));
+        }, 1600);
+      }
+    } else {
+      flashScratchpad('CLIPBOARD UNAVAILABLE', 'danger');
+    }
+  };
+
+  const cycleMcduPage = (dir: -1 | 1) => {
+    const idx = MCDU_PAGE_ORDER.indexOf(mcduPage);
+    const next = MCDU_PAGE_ORDER[(idx + dir + MCDU_PAGE_ORDER.length) % MCDU_PAGE_ORDER.length];
+    setMcduPage(next);
+  };
+
+  // Authentic 6-row MCDU pages (every row aligned 1:1 with LSK 1L-6L & 1R-6R)
+  const mcduRows: McduRowSpec[] = useMemo(() => {
+    if (mcduPage === 'initb') {
+      return [
+        {
+          left: {
+            label: 'TAXI',
+            value: toK(f.taxiFuel),
+            color: 'cyan',
+            copyValue: toK(f.taxiFuel),
+            hint: 'Copy TAXI fuel',
+          },
+          right: {
+            label: 'ZFW / ZFWCG',
+            value: `${toK(stats.effZfw)} / ${stats.zfwCg.toFixed(1)}`,
+            color: 'cyan',
+            copyValue: `${toK(stats.effZfw)}/${stats.zfwCg.toFixed(1)}`,
+            hint: 'Copy ZFW/ZFWCG for INIT B 1R',
+          },
+        },
+        {
+          left: {
+            label: 'TRIP / TIME',
+            value: `${toK(f.tripFuel)} / ${formatFuelTime(f.tripFuel, f.avgFuelFlow)}`,
+            color: 'green',
+            copyValue: toK(f.tripFuel),
+            hint: 'Copy TRIP fuel',
+          },
+          right: {
+            label: 'BLOCK',
+            value: toK(f.blockFuel),
+            color: 'cyan',
+            copyValue: toK(f.blockFuel),
+            hint: 'Copy BLOCK fuel for INIT B 2R',
+          },
+        },
+        {
+          left: {
+            label: 'RTE RSV / %',
+            value: `${toK(f.contingencyFuel)} / ${stats.contPct}`,
+            color: 'cyan',
+            copyValue: `${toK(f.contingencyFuel)}/${stats.contPct}`,
+            hint: 'Copy Route Reserve',
+          },
+          right: {
+            label: 'TOW / LW',
+            value: `${toK(stats.effTow)} / ${toK(stats.effLdw)}`,
+            color: stats.towMargin < 0 || stats.ldwMargin < 0 ? 'danger' : 'green',
+            copyValue: `${toK(stats.effTow)}/${toK(stats.effLdw)}`,
+            hint: 'Copy TOW/LW',
+          },
+        },
+        {
+          left: {
+            label: `ALTN ${flight.alternate?.icao || '----'} / TIME`,
+            value: `${toK(f.alternateFuel)} / ${formatFuelTime(f.alternateFuel, f.avgFuelFlow)}`,
+            color: 'green',
+            copyValue: toK(f.alternateFuel),
+            hint: 'Copy Alternate fuel',
+          },
+          right: {
+            label: 'MACTOW / THS',
+            value: `${stats.towCg.toFixed(1)}% / ${stats.trimCompact}`,
+            color: 'green',
+            copyValue: `${stats.towCg.toFixed(1)}/${stats.trimCompact}`,
+            hint: 'Copy Takeoff CG & THS Trim',
+          },
+        },
+        {
+          left: {
+            label: 'FINAL / TIME',
+            value: `${toK(f.finalReserveFuel)} / ${formatFuelTime(f.finalReserveFuel, f.avgFuelFlow)}`,
+            color: 'cyan',
+            copyValue: toK(f.finalReserveFuel),
+            hint: 'Copy Final Reserve fuel',
+          },
+          right: {
+            label: 'EXTRA / TIME',
+            value: `${toK(f.extraFuel)} / ${formatFuelTime(f.extraFuel, f.avgFuelFlow)}`,
+            color: 'green',
+            copyValue: toK(f.extraFuel),
+            hint: 'Copy Extra fuel',
+          },
+        },
+        {
+          left: {
+            label: 'MIN DEST FOB',
+            value: toK(stats.minDiversion),
+            color: 'amber',
+            copyValue: toK(stats.minDiversion),
+            hint: 'Copy Min Dest FOB',
+          },
+          right: {
+            label: 'AOC UPLINK',
+            value: 'COPY ACARS >',
+            color: 'white',
+            onPress: handleCopyAcars,
+            hint: 'Copy full ACARS Loadsheet to clipboard',
+          },
+        },
+      ];
+    }
+
+    if (mcduPage === 'load') {
+      return [
+        {
+          left: {
+            label: 'FLT NBR',
+            value: flight.callsign,
+            color: 'green',
+            copyValue: flight.callsign,
+            hint: 'Copy Callsign',
+          },
+          right: {
+            label: 'FROM / TO',
+            value: `${flight.origin.icao}/${flight.destination.icao}`,
+            color: 'green',
+            copyValue: `${flight.origin.icao}/${flight.destination.icao}`,
+            hint: 'Copy City Pair',
+          },
+        },
+        {
+          left: {
+            label: 'PAX TTL',
+            value: `${stats.effPaxCount} PAX`,
+            color: 'cyan',
+            copyValue: String(stats.effPaxCount),
+            hint: 'Copy PAX count',
+          },
+          right: {
+            label: 'PAX WT',
+            value: `${stats.paxWeightTotal.toLocaleString()} ${shortUnit}`,
+            color: 'green',
+            copyValue: String(stats.paxWeightTotal),
+            hint: 'Copy PAX weight',
+          },
+        },
+        {
+          left: {
+            label: 'HOLD BAGS',
+            value: `${w.bagCount} / ${w.bagWeightTotal}`,
+            color: 'cyan',
+            copyValue: String(w.bagWeightTotal),
+            hint: 'Copy Baggage weight',
+          },
+          right: {
+            label: 'FREIGHT / CGO',
+            value: `${stats.effCargoWeight.toLocaleString()} ${shortUnit}`,
+            color: 'cyan',
+            copyValue: String(stats.effCargoWeight),
+            hint: 'Copy Cargo weight',
+          },
+        },
+        {
+          left: {
+            label: 'TRAFFIC LOAD',
+            value: `${stats.effPayload.toLocaleString()} ${shortUnit}`,
+            color: 'green',
+            copyValue: String(stats.effPayload),
+            hint: 'Copy Total Payload',
+          },
+          right: {
+            label: 'DOW / OEW',
+            value: `${w.oew.toLocaleString()} ${shortUnit}`,
+            color: 'green',
+            copyValue: String(w.oew),
+            hint: 'Copy Dry Operating Weight',
+          },
+        },
+        {
+          left: {
+            label: 'MAX ZFW / TOW',
+            value: `${toK(w.maxZfw)} / ${toK(w.maxTow)}`,
+            color: 'muted',
+            copyValue: `${toK(w.maxZfw)}/${toK(w.maxTow)}`,
+            hint: 'Copy Structural Limits',
+          },
+          right: {
+            label: 'UNDERLOAD',
+            value: `${signedNum(stats.minMargin)} ${stats.limiting}`,
+            color: stats.minMargin >= 0 ? 'green' : 'danger',
+            copyValue: String(stats.minMargin),
+            hint: 'Copy Underload margin',
+          },
+        },
+        {
+          left: {
+            label: 'STATUS',
+            value: aocAccepted ? '< ACCEPTED' : '< ACCEPT?',
+            color: aocAccepted ? 'green' : 'amber',
+            onPress: () => {
+              setAocAccepted((prev) => {
+                const next = !prev;
+                flashScratchpad(
+                  next ? 'LOADSHEET ACCEPTED BY CAPT' : 'LOADSHEET ACCEPTANCE CLEARED',
+                  next ? 'green' : 'amber'
+                );
+                return next;
+              });
+            },
+            hint: 'Toggle Captain Loadsheet Acceptance',
+          },
+          right: {
+            label: 'PRINTER / ACARS',
+            value: 'PRINT / COPY >',
+            color: 'white',
+            onPress: handleCopyAcars,
+            hint: 'Copy full ACARS Loadsheet to clipboard',
+          },
+        },
+      ];
+    }
+
+    // FUEL PRED (3/3)
+    return [
+      {
+        left: {
+          label: 'DEST',
+          value: flight.destination.icao,
+          color: 'green',
+          copyValue: flight.destination.icao,
+        },
+        right: {
+          label: 'EST LDG EFOB',
+          value: `${toK(f.estLandingFuel)} (${shortUnit}x1K)`,
+          color: stats.holdingMargin >= 0 ? 'green' : 'danger',
+          copyValue: toK(f.estLandingFuel),
+        },
+      },
+      {
+        left: {
+          label: 'ALTN',
+          value: flight.alternate?.icao || 'NONE',
+          color: 'cyan',
+          copyValue: flight.alternate?.icao || '',
+        },
+        right: {
+          label: 'ALTN FUEL / TIME',
+          value: `${toK(f.alternateFuel)} / ${formatFuelTime(f.alternateFuel, f.avgFuelFlow)}`,
+          color: 'green',
+          copyValue: toK(f.alternateFuel),
+        },
+      },
+      {
+        left: {
+          label: 'RTE RSV',
+          value: `${toK(f.contingencyFuel)} (${stats.contPct}%)`,
+          color: 'cyan',
+          copyValue: toK(f.contingencyFuel),
+        },
+        right: {
+          label: 'FINAL RSV',
+          value: `${toK(f.finalReserveFuel)} / ${formatFuelTime(f.finalReserveFuel, f.avgFuelFlow)}`,
+          color: 'cyan',
+          copyValue: toK(f.finalReserveFuel),
+        },
+      },
+      {
+        left: {
+          label: 'MIN DIV FUEL',
+          value: toK(stats.minDiversion),
+          color: 'amber',
+          copyValue: toK(stats.minDiversion),
+        },
+        right: {
+          label: 'HOLD MARGIN',
+          value: `${stats.holdingMargin >= 0 ? '+' : ''}${toK(stats.holdingMargin)}`,
+          color: stats.holdingMargin >= 0 ? 'green' : 'danger',
+          copyValue: toK(stats.holdingMargin),
+        },
+      },
+      {
+        left: {
+          label: 'AVG FLOW / HR',
+          value: f.avgFuelFlow > 0 ? `${toK(f.avgFuelFlow)} /HR` : '—',
+          color: 'muted',
+          copyValue: f.avgFuelFlow > 0 ? toK(f.avgFuelFlow) : undefined,
+        },
+        right: {
+          label: 'PLANNED ETE',
+          value: formatMinutesHHMM(flight.estTimeEnrouteMin),
+          color: 'green',
+          copyValue: formatMinutesHHMM(flight.estTimeEnrouteMin),
+        },
+      },
+      {
+        left: {
+          label: 'CRZ FL / CI',
+          value: `${flight.cruiseFl} / CI ${flight.costIndex}`,
+          color: 'cyan',
+          copyValue: `${flight.cruiseFl}/${flight.costIndex}`,
+        },
+        right: {
+          label: 'PAGE',
+          value: 'INIT B >',
+          color: 'white',
+          onPress: () => setMcduPage('initb'),
+          hint: 'Return to INIT B',
+        },
+      },
+    ];
+  }, [mcduPage, f, w, stats, flight, shortUnit, aocAccepted, acarsText]);
+
+  const handleLskAction = (side: McduSideSpec) => {
+    if (side.onPress) {
+      side.onPress();
+      return;
+    }
+    if (side.copyValue) {
+      void handleCopyFmsValue(side.copyValue, side.label);
+    }
+  };
+
   const totalFuel = Math.max(1, f.blockFuel);
   const fuelSegments = [
     { label: 'Trip', value: f.tripFuel, color: '#00c4d4' },
@@ -152,16 +573,65 @@ export function WeightsFuelView({ flight }: WeightsFuelViewProps) {
     { label: 'Extra+Taxi', value: f.extraFuel + f.taxiFuel, color: '#22c55e' },
   ];
 
-  // CG marker X position inside SVG envelope (16% .. 40% MAC -> x 36 .. 244)
-  const cgToX = (mac: number) => Math.max(40, Math.min(240, 36 + ((mac - 16) / 24) * 208));
+  const pageMeta: Record<McduPageId, { title: string; index: string }> = {
+    initb: { title: 'INIT FUEL PREDICTION', index: '1/3 →' },
+    load: { title: 'AOC FINAL LOADSHEET', index: '← 2/3 →' },
+    fuel: { title: 'FUEL PREDICTION', index: '← 3/3' },
+  };
+
+  const defaultScratchpad =
+    stats.minMargin < 0
+      ? { text: 'CHECK WEIGHT — EXCEEDS STRUCTURAL LIMIT', tone: 'danger' as const }
+      : { text: `CLICK ANY LSK TO COPY · UNITS ${shortUnit} x1000`, tone: 'amber' as const };
+
+  const activeScratchpad = scratchpadMsg ?? defaultScratchpad;
+  const scratchpadColor =
+    activeScratchpad.tone === 'danger'
+      ? '#fb7185'
+      : activeScratchpad.tone === 'green'
+      ? '#34d399'
+      : activeScratchpad.tone === 'cyan'
+      ? '#22e5ff'
+      : '#fbbf24';
+
+  const quickFmsItems = [
+    {
+      id: 'zfw',
+      label: 'ZFW / ZFWCG',
+      lsk: 'INIT B · 1R',
+      value: `${toK(stats.effZfw)}/${stats.zfwCg.toFixed(1)}`,
+      display: `${toK(stats.effZfw)} / ${stats.zfwCg.toFixed(1)}%`,
+    },
+    {
+      id: 'block',
+      label: 'BLOCK FUEL',
+      lsk: 'INIT B · 2R',
+      value: toK(f.blockFuel),
+      display: `${toK(f.blockFuel)} (${f.blockFuel.toLocaleString()} ${shortUnit})`,
+    },
+    {
+      id: 'tow',
+      label: 'TOW / LDW',
+      lsk: 'INIT B · 3R',
+      value: `${toK(stats.effTow)}/${toK(stats.effLdw)}`,
+      display: `${toK(stats.effTow)} / ${toK(stats.effLdw)}`,
+    },
+    {
+      id: 'ths',
+      label: 'TAKEOFF TRIM',
+      lsk: 'PERF T/O',
+      value: `${stats.towCg.toFixed(1)}/${stats.trimCompact}`,
+      display: `${stats.towCg.toFixed(1)}% · ${stats.trimLabel}`,
+    },
+  ];
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 24 }}>
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 22 }}>
       <div className="section-head">
         <div>
           <h1 className="section-title">Loadsheet — Weight, Balance & Fuel</h1>
           <div className="section-sub">
-            {flight.callsign} · {flight.aircraftName} ({flight.registration}) · {w.paxCount} PAX · Units {u}
+            {flight.callsign} · {flight.aircraftName} ({flight.registration}) · {stats.effPaxCount} PAX · Units {u}
           </div>
         </div>
 
@@ -184,253 +654,384 @@ export function WeightsFuelView({ flight }: WeightsFuelViewProps) {
               MCDU Display
             </button>
           </div>
-          <button type="button" className="btn btn-sm" onClick={handleCopy}>
-            {copied ? <Check size={13} color="var(--ok)" /> : <Copy size={13} />}
-            {copied ? 'Copied' : 'Copy ACARS'}
+          <button
+            id="btn-copy-acars"
+            type="button"
+            className="btn btn-sm"
+            onClick={handleCopyAcars}
+          >
+            {copiedAcars ? <Check size={13} color="var(--ok)" /> : <Copy size={13} />}
+            {copiedAcars ? 'Copied ACARS' : 'Copy ACARS'}
           </button>
         </div>
       </div>
 
       {viewMode === 'paper' ? (
-        /* Authentic Loadmaster / ACARS Paper Dispatch Loadsheet */
-        <div className="split-2" style={{ gridTemplateColumns: 'minmax(0, 1.55fr) minmax(280px, 1fr)', alignItems: 'start' }}>
-          <section
-            aria-label="Loadmaster Paper Loadsheet"
-            style={{
-              background: '#f7f5ee',
-              color: '#171a20',
-              border: '1px solid #d5d0c3',
-              borderRadius: '2px',
-              boxShadow: '0 8px 28px rgba(0,0,0,0.22)',
-              overflow: 'hidden',
-              position: 'relative',
-            }}
-          >
-            {/* Thermal Paper Perforation Strip Top */}
-            <div
-              style={{
-                height: 8,
-                background:
-                  'repeating-linear-gradient(90deg, #d8d3c5 0 8px, transparent 8px 14px)',
-                opacity: 0.7,
-              }}
-            />
+        /* Structured Airline IATA AHM 517 Loadmaster Paper Loadsheet */
+        <div className="ls-layout">
+          <section className="ls-paper" aria-label="Loadmaster Paper Loadsheet">
+            <div className="ls-perforation" />
 
-            <div style={{ padding: '22px 24px 24px' }}>
-              <div
-                style={{
-                  display: 'flex',
-                  justifyContent: 'space-between',
-                  alignItems: 'center',
-                  marginBottom: 14,
-                  borderBottom: '2px solid #171a20',
-                  paddingBottom: 10,
-                }}
-              >
+            <div className="ls-paper-body">
+              {/* Top Dispatch Header */}
+              <div className="ls-header">
                 <div>
-                  <div
-                    className="mono"
-                    style={{ fontSize: 15, fontWeight: 700, letterSpacing: '0.08em' }}
-                  >
-                    ACARS / LOADMASTER FINAL LOADSHEET
-                  </div>
-                  <div className="mono" style={{ fontSize: 11, color: '#555c68', marginTop: 2 }}>
-                    BRIEFINGX DISPATCH · ALL WEIGHTS IN {u}
+                  <div className="ls-doc-title">FINAL LOADSHEET</div>
+                  <div className="ls-doc-sub">
+                    BRIEFINGX LOAD CONTROL · IATA AHM 517 · WEIGHTS IN {u}
                   </div>
                 </div>
-                <div
-                  className="mono"
-                  style={{
-                    border: '2px solid #15803d',
-                    color: '#15803d',
-                    padding: '3px 9px',
-                    fontSize: 11,
-                    fontWeight: 700,
-                    letterSpacing: '0.08em',
-                    transform: 'rotate(-2deg)',
-                  }}
-                >
-                  {stats.minMargin >= 0 ? 'APPROVED · IN LIMITS' : 'CHECK WEIGHT LIMITS'}
+                <div className="ls-header-right">
+                  <span className="ls-edno">EDNO 01</span>
+                  <span className={`ls-stamp ${stats.minMargin < 0 ? 'overweight' : ''}`}>
+                    {stats.minMargin >= 0 ? 'APPROVED · IN LIMITS' : 'OVERWEIGHT · CHECK'}
+                  </span>
                 </div>
               </div>
 
-              <pre
-                className="mono"
-                style={{
-                  margin: 0,
-                  fontSize: 12,
-                  lineHeight: 1.62,
-                  whiteSpace: 'pre',
-                  overflowX: 'auto',
-                  color: '#171a20',
-                }}
-              >
-                {paperLines}
-              </pre>
+              {/* Flight & Aircraft 6-Box Strip */}
+              <div className="ls-meta-grid">
+                <div className="ls-meta-cell">
+                  <span className="ls-cell-k">FROM / TO</span>
+                  <span className="ls-cell-v">
+                    {flight.origin.icao}/{flight.destination.icao}
+                  </span>
+                </div>
+                <div className="ls-meta-cell">
+                  <span className="ls-cell-k">FLIGHT</span>
+                  <span className="ls-cell-v">{flight.callsign}</span>
+                </div>
+                <div className="ls-meta-cell">
+                  <span className="ls-cell-k">A/C REG</span>
+                  <span className="ls-cell-v">{flight.registration}</span>
+                </div>
+                <div className="ls-meta-cell">
+                  <span className="ls-cell-k">TYPE</span>
+                  <span className="ls-cell-v">{flight.aircraftIcao}</span>
+                </div>
+                <div className="ls-meta-cell">
+                  <span className="ls-cell-k">AIRAC</span>
+                  <span className="ls-cell-v">{flight.airac}</span>
+                </div>
+                <div className="ls-meta-cell">
+                  <span className="ls-cell-k">DATE / UTC</span>
+                  <span className="ls-cell-v">
+                    {stats.dateStr} {stats.timeStr}
+                  </span>
+                </div>
+              </div>
 
-              {/* LMC (Last Minute Changes) Dispatch Box */}
-              <div
-                className="mono"
-                style={{
-                  marginTop: 18,
-                  borderTop: '1px dashed #9ca3af',
-                  paddingTop: 12,
-                  fontSize: 11,
-                  color: '#374151',
-                }}
-              >
-                <div style={{ fontWeight: 700, marginBottom: 6 }}>
-                  LMC — LAST MINUTE CHANGES (MAX +/- 500 {shortUnit} WITHOUT RE-ISSUE)
+              {/* Cabin & Compartment Load Distribution */}
+              <div className="ls-load-split">
+                <div className="ls-subbox">
+                  <div className="ls-subbox-head">PASSENGER & CABIN LOAD</div>
+                  <div className="ls-kv-row">
+                    <span>Total Passengers</span>
+                    <strong>{stats.effPaxCount} PAX</strong>
+                  </div>
+                  <div className="ls-kv-row">
+                    <span>Avg Weight / PAX</span>
+                    <strong>
+                      {w.paxWeightEach} {shortUnit}
+                    </strong>
+                  </div>
+                  <div className="ls-kv-row total">
+                    <span>PAX Total Weight</span>
+                    <strong>
+                      {stats.paxWeightTotal.toLocaleString()} {shortUnit}
+                    </strong>
+                  </div>
                 </div>
-                <div
-                  style={{
-                    display: 'grid',
-                    gridTemplateColumns: '1fr 1fr 1fr 1fr',
-                    gap: 8,
-                    borderBottom: '1px solid #cbd5e1',
-                    paddingBottom: 4,
-                    fontWeight: 700,
-                  }}
-                >
-                  <span>DEST</span>
-                  <span>SPEC</span>
-                  <span>CL/CPT</span>
-                  <span>+/- WT</span>
+
+                <div className="ls-subbox">
+                  <div className="ls-subbox-head">COMPARTMENTS & TRAFFIC LOAD</div>
+                  <div className="ls-kv-row">
+                    <span>Hold Bags ({w.bagCount} pcs)</span>
+                    <strong>
+                      {w.bagWeightTotal.toLocaleString()} {shortUnit}
+                    </strong>
+                  </div>
+                  <div className="ls-kv-row">
+                    <span>Freight / Cargo</span>
+                    <strong>
+                      {stats.effCargoWeight.toLocaleString()} {shortUnit}
+                    </strong>
+                  </div>
+                  <div className="ls-kv-row total">
+                    <span>Total Traffic Load</span>
+                    <strong>
+                      {stats.effPayload.toLocaleString()} {shortUnit}
+                    </strong>
+                  </div>
                 </div>
-                <div
-                  style={{
-                    display: 'grid',
-                    gridTemplateColumns: '1fr 1fr 1fr 1fr',
-                    gap: 8,
-                    padding: '7px 0',
-                    borderBottom: '1px dotted #cbd5e1',
-                    color: '#6b7280',
-                  }}
-                >
-                  <span>{flight.destination.icao}</span>
-                  <span>NIL</span>
-                  <span>—</span>
-                  <span>0 {shortUnit}</span>
+              </div>
+
+              {/* Ruled Weight Summary Table */}
+              <div className="ls-table-wrap">
+                <table className="ls-weight-table">
+                  <thead>
+                    <tr>
+                      <th>Weight Distribution ({shortUnit})</th>
+                      <th>Actual</th>
+                      <th>Max Limit</th>
+                      <th>Margin</th>
+                      <th>Status</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr>
+                      <td>Dry Operating Weight (DOW / OEW)</td>
+                      <td>{w.oew.toLocaleString()}</td>
+                      <td>—</td>
+                      <td>—</td>
+                      <td>—</td>
+                    </tr>
+                    <tr>
+                      <td>+ Total Traffic Load (Payload)</td>
+                      <td>{stats.effPayload.toLocaleString()}</td>
+                      <td>—</td>
+                      <td>—</td>
+                      <td>—</td>
+                    </tr>
+                    <tr className="is-major">
+                      <td>ZERO FUEL WEIGHT (ZFW)</td>
+                      <td>{stats.effZfw.toLocaleString()}</td>
+                      <td>{w.maxZfw.toLocaleString()}</td>
+                      <td style={{ color: stats.zfwMargin >= 0 ? '#15803d' : '#b91c1c' }}>
+                        {signedNum(stats.zfwMargin)}
+                      </td>
+                      <td>
+                        <span className={stats.zfwMargin >= 0 ? 'ls-pill-ok' : 'ls-pill-over'}>
+                          {stats.zfwMargin >= 0 ? 'OK' : 'OVER'}
+                        </span>
+                      </td>
+                    </tr>
+                    <tr>
+                      <td>
+                        + Takeoff Fuel{' '}
+                        <span style={{ color: '#5a6472', fontSize: 10.5 }}>
+                          (Block {f.blockFuel.toLocaleString()} − Taxi {f.taxiFuel.toLocaleString()})
+                        </span>
+                      </td>
+                      <td>{stats.takeoffFuel.toLocaleString()}</td>
+                      <td>—</td>
+                      <td>—</td>
+                      <td>—</td>
+                    </tr>
+                    <tr className="is-major">
+                      <td>TAKEOFF WEIGHT (TOW)</td>
+                      <td>{stats.effTow.toLocaleString()}</td>
+                      <td>{w.maxTow.toLocaleString()}</td>
+                      <td style={{ color: stats.towMargin >= 0 ? '#15803d' : '#b91c1c' }}>
+                        {signedNum(stats.towMargin)}
+                      </td>
+                      <td>
+                        <span className={stats.towMargin >= 0 ? 'ls-pill-ok' : 'ls-pill-over'}>
+                          {stats.towMargin >= 0 ? 'OK' : 'OVER'}
+                        </span>
+                      </td>
+                    </tr>
+                    <tr>
+                      <td>
+                        − Trip Fuel{' '}
+                        <span style={{ color: '#5a6472', fontSize: 10.5 }}>
+                          (Cont {f.contingencyFuel.toLocaleString()} · Extra {f.extraFuel.toLocaleString()})
+                        </span>
+                      </td>
+                      <td>−{f.tripFuel.toLocaleString()}</td>
+                      <td>—</td>
+                      <td>—</td>
+                      <td>—</td>
+                    </tr>
+                    <tr className="is-major">
+                      <td>LANDING WEIGHT (LDW)</td>
+                      <td>{stats.effLdw.toLocaleString()}</td>
+                      <td>{w.maxLdw.toLocaleString()}</td>
+                      <td style={{ color: stats.ldwMargin >= 0 ? '#15803d' : '#b91c1c' }}>
+                        {signedNum(stats.ldwMargin)}
+                      </td>
+                      <td>
+                        <span className={stats.ldwMargin >= 0 ? 'ls-pill-ok' : 'ls-pill-over'}>
+                          {stats.ldwMargin >= 0 ? 'OK' : 'OVER'}
+                        </span>
+                      </td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+
+              {/* Underload, Limiting Weight & Trim Strip */}
+              <div className="ls-summary-strip">
+                <div className="ls-summary-cell">
+                  <span className="ls-cell-k">UNDERLOAD</span>
+                  <span
+                    className="ls-cell-v"
+                    style={{ color: stats.minMargin >= 0 ? '#15803d' : '#b91c1c' }}
+                  >
+                    {signedNum(stats.minMargin)} {shortUnit}
+                  </span>
                 </div>
-                <div
-                  style={{
-                    display: 'flex',
-                    justifyContent: 'space-between',
-                    marginTop: 12,
-                    fontSize: 10.5,
-                    color: '#4b5563',
-                  }}
-                >
-                  <span>PREPARED BY: SIMBRIEF / LOAD CONTROL</span>
-                  <span>CAPTAIN ACCEPTANCE: _______________</span>
+                <div className="ls-summary-cell">
+                  <span className="ls-cell-k">LIMITING</span>
+                  <span className="ls-cell-v">{stats.limiting}</span>
                 </div>
+                <div className="ls-summary-cell">
+                  <span className="ls-cell-k">MACZFW / MACTOW</span>
+                  <span className="ls-cell-v">
+                    {stats.zfwCg.toFixed(1)}% / {stats.towCg.toFixed(1)}%
+                  </span>
+                </div>
+                <div className="ls-summary-cell">
+                  <span className="ls-cell-k">STAB TRIM (THS)</span>
+                  <span className="ls-cell-v">{stats.trimLabel}</span>
+                </div>
+              </div>
+
+              {/* Interactive LMC — Last Minute Changes */}
+              <div className="ls-lmc-box">
+                <div className="ls-lmc-head">
+                  <span className="ls-lmc-title">
+                    LMC — LAST MINUTE CHANGES (MAX ±{lmcMaxAllowed} {shortUnit} WITHOUT RE-ISSUE)
+                  </span>
+                  <div className="ls-lmc-actions">
+                    <button
+                      type="button"
+                      className="ls-lmc-btn"
+                      onClick={() => setLmcPaxDelta((v) => v - 1)}
+                    >
+                      −1 PAX
+                    </button>
+                    <button
+                      type="button"
+                      className="ls-lmc-btn"
+                      onClick={() => setLmcPaxDelta((v) => v + 1)}
+                    >
+                      +1 PAX
+                    </button>
+                    <button
+                      type="button"
+                      className="ls-lmc-btn"
+                      onClick={() => setLmcCargoDelta((v) => v + cargoStep)}
+                    >
+                      +{cargoStep} CGO
+                    </button>
+                    {(lmcPaxDelta !== 0 || lmcCargoDelta !== 0) && (
+                      <button
+                        type="button"
+                        className="ls-lmc-btn reset"
+                        onClick={() => {
+                          setLmcPaxDelta(0);
+                          setLmcCargoDelta(0);
+                        }}
+                      >
+                        <RotateCcw size={10} style={{ verticalAlign: '-1px', marginRight: 3 }} />
+                        NIL
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                <div>
+                  <div className="ls-lmc-grid head">
+                    <span>DEST</span>
+                    <span>SPEC</span>
+                    <span>CL / CPT</span>
+                    <span style={{ textAlign: 'right' }}>+/− WT</span>
+                  </div>
+                  {lmcPaxDelta === 0 && lmcCargoDelta === 0 ? (
+                    <div className="ls-lmc-grid" style={{ color: '#6b7280' }}>
+                      <span>{flight.destination.icao}</span>
+                      <span>NIL</span>
+                      <span>—</span>
+                      <span style={{ textAlign: 'right' }}>0 {shortUnit}</span>
+                    </div>
+                  ) : (
+                    <>
+                      {lmcPaxDelta !== 0 && (
+                        <div className="ls-lmc-grid">
+                          <span>{flight.destination.icao}</span>
+                          <span>
+                            PAX {lmcPaxDelta > 0 ? `+${lmcPaxDelta}` : lmcPaxDelta} ({w.paxWeightEach}{' '}
+                            {shortUnit})
+                          </span>
+                          <span>CABIN</span>
+                          <span style={{ textAlign: 'right', fontWeight: 700 }}>
+                            {signedNum(stats.lmcPaxWeight)} {shortUnit}
+                          </span>
+                        </div>
+                      )}
+                      {lmcCargoDelta !== 0 && (
+                        <div className="ls-lmc-grid">
+                          <span>{flight.destination.icao}</span>
+                          <span>CARGO ADJUST</span>
+                          <span>CPT 3/4</span>
+                          <span style={{ textAlign: 'right', fontWeight: 700 }}>
+                            {signedNum(lmcCargoDelta)} {shortUnit}
+                          </span>
+                        </div>
+                      )}
+                    </>
+                  )}
+                  {stats.lmcExceedsThreshold && (
+                    <div
+                      style={{
+                        marginTop: 6,
+                        fontSize: 10.5,
+                        fontWeight: 700,
+                        color: '#b91c1c',
+                      }}
+                    >
+                      LMC TOTAL ({signedNum(stats.lmcTotalWeight)} {shortUnit}) EXCEEDS ±{lmcMaxAllowed}{' '}
+                      {shortUnit} — REVISED LOADSHEET REQUIRED
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              {/* Dispatch Sign-Off Footer */}
+              <div className="ls-footer">
+                <span>
+                  ALTN {flight.alternate?.icao || 'NONE'} {f.alternateFuel.toLocaleString()} · FINRES{' '}
+                  {f.finalReserveFuel.toLocaleString()} · EFOB {f.estLandingFuel.toLocaleString()} {shortUnit}
+                </span>
+                <span>PREPARED: SIMBRIEF LOAD CONTROL · CAPT: {aocAccepted ? 'ACCEPTED' : 'PENDING'}</span>
               </div>
             </div>
+
+            <div className="ls-perforation bottom" />
           </section>
 
-          {/* Right Column: CG Trim Envelope + Weight Margins */}
+          {/* Right Companion Column: CG Trim Envelope + Structural Margins */}
           <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
+            <CgEnvelopeCard
+              zfwCg={stats.zfwCg}
+              towCg={stats.towCg}
+              trimLabel={stats.trimLabel}
+            />
+
             <section className="panel">
               <div className="panel-bar">
-                <h2 className="panel-bar-title">CG / MAC Trim Envelope</h2>
-                <span className="tag tag-accent">THS {stats.trimLabel}</span>
-              </div>
-              <div className="panel-pad" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-                <svg
-                  viewBox="0 0 280 148"
-                  width="100%"
-                  role="img"
-                  aria-label="Center of Gravity MAC trim envelope"
-                  style={{
-                    background: 'var(--bg-inset)',
-                    border: '1px solid var(--line)',
-                    borderRadius: 'var(--radius)',
-                    display: 'block',
-                  }}
-                >
-                  {/* Envelope Polygon */}
-                  <polygon
-                    points="64,122 86,28 214,28 226,122"
-                    fill="var(--accent-dim)"
-                    stroke="var(--accent)"
-                    strokeWidth="1.5"
-                  />
-                  {/* Grid ticks */}
-                  {[20, 25, 30, 35].map((mac) => {
-                    const x = cgToX(mac);
-                    return (
-                      <g key={mac}>
-                        <line x1={x} y1="22" x2={x} y2="122" stroke="var(--line)" strokeDasharray="2 3" />
-                        <text
-                          x={x}
-                          y="138"
-                          textAnchor="middle"
-                          fontSize="9.5"
-                          fontFamily="var(--font-mono)"
-                          fill="var(--text-3)"
-                        >
-                          {mac}%
-                        </text>
-                      </g>
-                    );
-                  })}
-
-                  {/* ZFW CG Point */}
-                  <circle cx={cgToX(stats.zfwCg)} cy="84" r="5" fill="#22c55e" stroke="#ffffff" strokeWidth="1.5" />
-                  <text
-                    x={cgToX(stats.zfwCg) + 9}
-                    y="88"
-                    fontSize="10"
-                    fontFamily="var(--font-mono)"
-                    fontWeight="700"
-                    fill="#22c55e"
-                  >
-                    ZFW {stats.zfwCg.toFixed(1)}%
-                  </text>
-
-                  {/* TOW CG Point */}
-                  <circle cx={cgToX(stats.towCg)} cy="48" r="5" fill="#00c4d4" stroke="#ffffff" strokeWidth="1.5" />
-                  <text
-                    x={cgToX(stats.towCg) + 9}
-                    y="52"
-                    fontSize="10"
-                    fontFamily="var(--font-mono)"
-                    fontWeight="700"
-                    fill="#00c4d4"
-                  >
-                    TOW {stats.towCg.toFixed(1)}%
-                  </text>
-
-                  {/* Burn line from TOW to ZFW */}
-                  <line
-                    x1={cgToX(stats.towCg)}
-                    y1="48"
-                    x2={cgToX(stats.zfwCg)}
-                    y2="84"
-                    stroke="var(--text-2)"
-                    strokeWidth="1.2"
-                    strokeDasharray="3 2"
-                  />
-                </svg>
-              </div>
-            </section>
-
-            {/* Quick Structural Margin Bars */}
-            <section className="panel">
-              <div className="panel-bar">
-                <h2 className="panel-bar-title">Structural Margins</h2>
+                <h2 className="panel-bar-title">Structural Utilization</h2>
+                <span className="tag tag-muted">Limiting: {stats.limiting}</span>
               </div>
               <div className="panel-pad" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
                 {[
-                  { label: 'ZFW', act: w.estZfw, max: w.maxZfw },
-                  { label: 'TOW', act: w.estTow, max: w.maxTow },
-                  { label: 'LDW', act: w.estLdw, max: w.maxLdw },
+                  { label: 'ZFW', act: stats.effZfw, max: w.maxZfw },
+                  { label: 'TOW', act: stats.effTow, max: w.maxTow },
+                  { label: 'LDW', act: stats.effLdw, max: w.maxLdw },
                 ].map((item) => {
                   const pct = item.max > 0 ? Math.min(100, Math.round((item.act / item.max) * 100)) : 0;
                   const over = item.act > item.max;
                   return (
                     <div key={item.label} style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
-                      <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12.5, fontVariantNumeric: 'tabular-nums' }}>
+                      <div
+                        style={{
+                          display: 'flex',
+                          justifyContent: 'space-between',
+                          fontSize: 12.5,
+                          fontVariantNumeric: 'tabular-nums',
+                        }}
+                      >
                         <strong>{item.label}</strong>
                         <span style={{ color: 'var(--text-2)' }}>
                           {item.act.toLocaleString()} / {item.max.toLocaleString()} ({pct}%)
@@ -453,302 +1054,239 @@ export function WeightsFuelView({ flight }: WeightsFuelViewProps) {
           </div>
         </div>
       ) : (
-        /* Authentic Airbus/Boeing Cockpit MCDU Screen */
-        <div
-          style={{
-            display: 'grid',
-            gridTemplateColumns: 'minmax(0, 560px) minmax(0, 1fr)',
-            gap: 22,
-            alignItems: 'start',
-          }}
-        >
-          <section
-            aria-label="MCDU Weight and Fuel Display"
-            style={{
-              background: '#1c222d',
-              border: '2px solid #2e3848',
-              borderRadius: '8px',
-              padding: '18px 14px',
-              boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.08), 0 12px 32px rgba(0,0,0,0.4)',
-            }}
-          >
-            {/* MCDU Bezel Top */}
-            <div
-              style={{
-                display: 'flex',
-                justifyContent: 'space-between',
-                alignItems: 'center',
-                marginBottom: 12,
-                padding: '0 8px',
-              }}
-            >
-              <span className="mono" style={{ fontSize: 11, color: '#8b99ae', letterSpacing: '0.1em' }}>
-                MCDU 1 · {flight.aircraftIcao}
-              </span>
-              <div style={{ display: 'flex', gap: 6 }}>
-                <button
-                  type="button"
-                  onClick={() => setMcduPage('initb')}
-                  className="mono"
-                  style={{
-                    padding: '3px 9px',
-                    fontSize: 11,
-                    fontWeight: 700,
-                    borderRadius: 3,
-                    cursor: 'pointer',
-                    background: mcduPage === 'initb' ? '#00c4d4' : '#11161f',
-                    color: mcduPage === 'initb' ? '#061217' : '#94a3b8',
-                    border: '1px solid #334155',
-                  }}
-                >
-                  INIT B
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setMcduPage('load')}
-                  className="mono"
-                  style={{
-                    padding: '3px 9px',
-                    fontSize: 11,
-                    fontWeight: 700,
-                    borderRadius: 3,
-                    cursor: 'pointer',
-                    background: mcduPage === 'load' ? '#00c4d4' : '#11161f',
-                    color: mcduPage === 'load' ? '#061217' : '#94a3b8',
-                    border: '1px solid #334155',
-                  }}
-                >
-                  AOC LOAD
-                </button>
+        /* Authentic Interactive Airbus-Style Cockpit MCDU Unit */
+        <div className="mcdu-layout">
+          <section className="mcdu-unit" aria-label="Cockpit MCDU Weight and Fuel Display">
+            {/* 4 Corner Dzuz Cockpit Fasteners */}
+            <span className="mcdu-screw tl" aria-hidden="true" />
+            <span className="mcdu-screw tr" aria-hidden="true" />
+            <span className="mcdu-screw bl" aria-hidden="true" />
+            <span className="mcdu-screw br" aria-hidden="true" />
+
+            {/* Top Hardware Annunciator Bar */}
+            <div className="mcdu-top-strip">
+              <div className="mcdu-id-group">
+                <span className="mcdu-plate">MCDU 1 · {flight.aircraftIcao}</span>
+                <span className="mcdu-annunc lit-ok">FMGC</span>
+                <span className={`mcdu-annunc ${aocAccepted ? 'lit-cyan' : ''}`}>AOC</span>
+              </div>
+              <button
+                type="button"
+                className="mcdu-brt-btn"
+                onClick={() => setMcduDim((v) => !v)}
+                title="Toggle CRT display brightness"
+              >
+                {mcduDim ? 'DIM' : 'BRT'}
+              </button>
+            </div>
+
+            {/* Row-Locked Left LSKs + Recessed CRT Screen + Right LSKs */}
+            <div className="mcdu-stage">
+              {/* Left Clickable LSK Buttons (1L - 6L) */}
+              <div className="mcdu-lsk-col">
+                {mcduRows.map((row, idx) => {
+                  const keyId = `L${idx + 1}`;
+                  const enabled = Boolean(row.left.onPress || row.left.copyValue);
+                  return (
+                    <button
+                      key={keyId}
+                      id={`mcdu-lsk-${keyId}`}
+                      type="button"
+                      className="mcdu-lsk-btn"
+                      disabled={!enabled}
+                      title={row.left.hint || `${keyId}: Copy ${row.left.label}`}
+                      aria-label={`LSK ${keyId} ${row.left.label}`}
+                      onMouseEnter={() => setHoveredLsk(keyId)}
+                      onMouseLeave={() => setHoveredLsk(null)}
+                      onClick={() => handleLskAction(row.left)}
+                    >
+                      <span className="mcdu-lsk-bar" />
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* Recessed Matte-Black CRT Glass */}
+              <div className="mcdu-crt-bezel">
+                <div className={`mcdu-crt ${mcduDim ? 'is-dim' : ''}`}>
+                  {/* Line 0: Page Header */}
+                  <div className="mcdu-crt-title">
+                    <span>{pageMeta[mcduPage].title}</span>
+                    <span style={{ color: '#94a3b8' }}>{pageMeta[mcduPage].index}</span>
+                  </div>
+
+                  {/* Lines 1-6: Synchronized LSK Data Rows */}
+                  {mcduRows.map((row, idx) => {
+                    const leftId = `L${idx + 1}`;
+                    const rightId = `R${idx + 1}`;
+                    const leftClickable = Boolean(row.left.onPress || row.left.copyValue);
+                    const rightClickable = Boolean(row.right.onPress || row.right.copyValue);
+
+                    return (
+                      <div key={idx} className="mcdu-crt-row">
+                        <div
+                          className={`mcdu-cell ${leftClickable ? 'is-clickable' : ''} ${
+                            hoveredLsk === leftId ? 'is-hl' : ''
+                          }`}
+                          onClick={() => leftClickable && handleLskAction(row.left)}
+                          title={row.left.hint}
+                        >
+                          <span className="mcdu-lbl">{row.left.label}</span>
+                          <span className={`mcdu-val ${row.left.color}`}>{row.left.value}</span>
+                        </div>
+
+                        <div
+                          className={`mcdu-cell right ${rightClickable ? 'is-clickable' : ''} ${
+                            hoveredLsk === rightId ? 'is-hl' : ''
+                          }`}
+                          onClick={() => rightClickable && handleLskAction(row.right)}
+                          title={row.right.hint}
+                        >
+                          <span className="mcdu-lbl">{row.right.label}</span>
+                          <span className={`mcdu-val ${row.right.color}`}>{row.right.value}</span>
+                        </div>
+                      </div>
+                    );
+                  })}
+
+                  {/* Line 14: Interactive Scratchpad */}
+                  <div className="mcdu-scratchpad" style={{ color: scratchpadColor }}>
+                    <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                      {activeScratchpad.text}
+                    </span>
+                    <span style={{ color: '#94a3b8', flexShrink: 0 }}>←→</span>
+                  </div>
+                </div>
+              </div>
+
+              {/* Right Clickable LSK Buttons (1R - 6R) */}
+              <div className="mcdu-lsk-col">
+                {mcduRows.map((row, idx) => {
+                  const keyId = `R${idx + 1}`;
+                  const enabled = Boolean(row.right.onPress || row.right.copyValue);
+                  return (
+                    <button
+                      key={keyId}
+                      id={`mcdu-lsk-${keyId}`}
+                      type="button"
+                      className="mcdu-lsk-btn"
+                      disabled={!enabled}
+                      title={row.right.hint || `${keyId}: Copy ${row.right.label}`}
+                      aria-label={`LSK ${keyId} ${row.right.label}`}
+                      onMouseEnter={() => setHoveredLsk(keyId)}
+                      onMouseLeave={() => setHoveredLsk(null)}
+                      onClick={() => handleLskAction(row.right)}
+                    >
+                      <span className="mcdu-lsk-bar" />
+                    </button>
+                  );
+                })}
               </div>
             </div>
 
-            {/* CRT Screen + LSK Side Columns */}
-            <div style={{ display: 'grid', gridTemplateColumns: '28px 1fr 28px', gap: 8, alignItems: 'stretch' }}>
-              {/* Left LSK Buttons */}
-              <div style={{ display: 'flex', flexDirection: 'column', justifyContent: 'space-around', paddingTop: 28, paddingBottom: 24 }}>
-                {[1, 2, 3, 4, 5, 6].map((k) => (
-                  <div
-                    key={`l-${k}`}
-                    style={{
-                      height: 16,
-                      background: '#0f131a',
-                      border: '1px solid #3c4759',
-                      borderRadius: 2,
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                    }}
-                  >
-                    <span style={{ width: 12, height: 2, background: '#94a3b8' }} />
-                  </div>
-                ))}
-              </div>
-
-              {/* Black CRT Avionics Display */}
-              <div
-                className="mono"
-                style={{
-                  background: '#070a0f',
-                  border: '2px solid #0d131d',
-                  borderRadius: 4,
-                  padding: '14px 16px',
-                  color: '#f8fafc',
-                  fontSize: 13.5,
-                  lineHeight: 1.35,
-                  display: 'flex',
-                  flexDirection: 'column',
-                  gap: 12,
-                }}
+            {/* Lower Tactile Cockpit Function Key Deck */}
+            <div className="mcdu-keydeck">
+              <button
+                id="mcdu-key-initb"
+                type="button"
+                className={`mcdu-hw-key ${mcduPage === 'initb' ? 'active' : ''}`}
+                onClick={() => setMcduPage('initb')}
               >
-                {/* Page Header */}
-                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 13, fontWeight: 700 }}>
-                  <span style={{ color: '#ffffff' }}>
-                    {mcduPage === 'initb' ? 'INIT FUEL PREDICTION' : 'AOC FINAL LOADSHEET'}
-                  </span>
-                  <span style={{ color: '#94a3b8' }}>{mcduPage === 'initb' ? '1/2 →' : '← 2/2'}</span>
-                </div>
-
-                {mcduPage === 'initb' ? (
-                  <>
-                    <McduRow
-                      lLabel="TAXI"
-                      lVal={toK(f.taxiFuel)}
-                      lColor="#00e5ff"
-                      rLabel="ZFW / ZFWCG"
-                      rVal={`${toK(w.estZfw)} / ${stats.zfwCg.toFixed(1)}`}
-                      rColor="#00e5ff"
-                    />
-                    <McduRow
-                      lLabel="TRIP / TIME"
-                      lVal={`${toK(f.tripFuel)} / ${formatFuelTime(f.tripFuel, f.avgFuelFlow)}`}
-                      lColor="#22c55e"
-                      rLabel="BLOCK"
-                      rVal={toK(f.blockFuel)}
-                      rColor="#00e5ff"
-                    />
-                    <McduRow
-                      lLabel="RTE RSV / %"
-                      lVal={`${toK(f.contingencyFuel)} / ${stats.contPct}`}
-                      lColor="#00e5ff"
-                      rLabel="TOW / LW"
-                      rVal={`${toK(w.estTow)} / ${toK(w.estLdw)}`}
-                      rColor="#22c55e"
-                    />
-                    <McduRow
-                      lLabel={`ALTN ${flight.alternate?.icao || '----'} / TIME`}
-                      lVal={`${toK(f.alternateFuel)} / ${formatFuelTime(f.alternateFuel, f.avgFuelFlow)}`}
-                      lColor="#22c55e"
-                      rLabel="MACTOW / THS"
-                      rVal={`${stats.towCg.toFixed(1)}% / ${stats.trimLabel}`}
-                      rColor="#22c55e"
-                    />
-                    <McduRow
-                      lLabel="FINAL / TIME"
-                      lVal={`${toK(f.finalReserveFuel)} / ${formatFuelTime(f.finalReserveFuel, f.avgFuelFlow)}`}
-                      lColor="#00e5ff"
-                      rLabel="EXTRA / TIME"
-                      rVal={`${toK(f.extraFuel)} / ${formatFuelTime(f.extraFuel, f.avgFuelFlow)}`}
-                      rColor="#22c55e"
-                    />
-                    <McduRow
-                      lLabel="MIN DEST FOB"
-                      lVal={toK(stats.minDiversion)}
-                      lColor="#f59e0b"
-                      rLabel="EST LDG FOB"
-                      rVal={toK(f.estLandingFuel)}
-                      rColor="#22c55e"
-                    />
-                  </>
-                ) : (
-                  <>
-                    <McduRow
-                      lLabel="FLT NBR"
-                      lVal={flight.callsign}
-                      lColor="#22c55e"
-                      rLabel="FROM / TO"
-                      rVal={`${flight.origin.icao}/${flight.destination.icao}`}
-                      rColor="#22c55e"
-                    />
-                    <McduRow
-                      lLabel="PAX TTL"
-                      lVal={`${w.paxCount} PAX`}
-                      lColor="#00e5ff"
-                      rLabel="PAX WT"
-                      rVal={`${stats.paxWeightTotal} ${shortUnit}`}
-                      rColor="#22c55e"
-                    />
-                    <McduRow
-                      lLabel="BAGS"
-                      lVal={`${w.bagCount} PCS / ${w.bagWeightTotal}`}
-                      lColor="#00e5ff"
-                      rLabel="CARGO"
-                      rVal={`${w.cargoWeight} ${shortUnit}`}
-                      rColor="#00e5ff"
-                    />
-                    <McduRow
-                      lLabel="PAYLOAD"
-                      lVal={`${w.payloadTotal} ${shortUnit}`}
-                      lColor="#22c55e"
-                      rLabel="DOW / OEW"
-                      rVal={`${w.oew} ${shortUnit}`}
-                      rColor="#22c55e"
-                    />
-                    <McduRow
-                      lLabel="MAX ZFW / TOW"
-                      lVal={`${toK(w.maxZfw)} / ${toK(w.maxTow)}`}
-                      lColor="#94a3b8"
-                      rLabel="MAX LDW"
-                      rVal={toK(w.maxLdw)}
-                      rColor="#94a3b8"
-                    />
-                    <McduRow
-                      lLabel="UNDERLOAD"
-                      lVal={`${stats.minMargin} ${shortUnit}`}
-                      lColor={stats.minMargin >= 0 ? '#22c55e' : '#f43f5e'}
-                      rLabel="LIMITING"
-                      rVal={stats.limiting}
-                      rColor="#f59e0b"
-                    />
-                  </>
-                )}
-
-                {/* MCDU Scratchpad Line */}
-                <div
-                  style={{
-                    borderTop: '1px solid #1e293b',
-                    paddingTop: 8,
-                    fontSize: 12,
-                    color: stats.minMargin >= 0 ? '#f59e0b' : '#f43f5e',
-                    display: 'flex',
-                    justifyContent: 'space-between',
-                  }}
-                >
-                  <span>
-                    {stats.minMargin >= 0
-                      ? 'LOADSHEET ACCEPTED · UNITS ' + shortUnit + ' x1000'
-                      : 'CHECK WEIGHT — EXCEEDS STRUCTURAL LIMIT'}
-                  </span>
-                  <span>↓↑</span>
-                </div>
-              </div>
-
-              {/* Right LSK Buttons */}
-              <div style={{ display: 'flex', flexDirection: 'column', justifyContent: 'space-around', paddingTop: 28, paddingBottom: 24 }}>
-                {[1, 2, 3, 4, 5, 6].map((k) => (
-                  <div
-                    key={`r-${k}`}
-                    style={{
-                      height: 16,
-                      background: '#0f131a',
-                      border: '1px solid #3c4759',
-                      borderRadius: 2,
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                    }}
-                  >
-                    <span style={{ width: 12, height: 2, background: '#94a3b8' }} />
-                  </div>
-                ))}
-              </div>
+                INIT B
+              </button>
+              <button
+                id="mcdu-key-load"
+                type="button"
+                className={`mcdu-hw-key ${mcduPage === 'load' ? 'active' : ''}`}
+                onClick={() => setMcduPage('load')}
+              >
+                AOC LOAD
+              </button>
+              <button
+                id="mcdu-key-fuel"
+                type="button"
+                className={`mcdu-hw-key ${mcduPage === 'fuel' ? 'active' : ''}`}
+                onClick={() => setMcduPage('fuel')}
+              >
+                FUEL PRED
+              </button>
+              <button
+                type="button"
+                className="mcdu-hw-key"
+                title="Previous MCDU Page"
+                onClick={() => cycleMcduPage(-1)}
+              >
+                ←
+              </button>
+              <button
+                type="button"
+                className="mcdu-hw-key"
+                title="Next MCDU Page"
+                onClick={() => cycleMcduPage(1)}
+              >
+                →
+              </button>
+              <button
+                type="button"
+                className="mcdu-hw-key clr"
+                title="Clear MCDU Scratchpad"
+                onClick={() => setScratchpadMsg(null)}
+              >
+                CLR
+              </button>
+              <button
+                type="button"
+                className="mcdu-hw-key"
+                title="Copy ACARS Loadsheet"
+                onClick={handleCopyAcars}
+              >
+                PRINT
+              </button>
             </div>
           </section>
 
-          {/* MCDU Companion Operational Legend */}
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+          {/* Companion Column: One-Click FMS Copy Chips + CG Trim Envelope */}
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
             <section className="panel">
               <div className="panel-bar">
-                <h2 className="panel-bar-title">FMS / MCDU Entry Summary</h2>
+                <h2 className="panel-bar-title">Quick FMS Entry Copy</h2>
+                <span className="tag tag-accent">Click LSK or Row</span>
               </div>
-              <div className="panel-pad" style={{ display: 'flex', flexDirection: 'column', gap: 12, fontSize: 13.5, fontVariantNumeric: 'tabular-nums' }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', borderBottom: '1px solid var(--line)', paddingBottom: 8 }}>
-                  <span style={{ color: 'var(--text-2)' }}>ZFW / ZFWCG (INIT B 1R)</span>
-                  <strong style={{ color: 'var(--accent)', fontWeight: 600 }}>
-                    {toK(w.estZfw)} / {stats.zfwCg.toFixed(1)}
-                  </strong>
-                </div>
-                <div style={{ display: 'flex', justifyContent: 'space-between', borderBottom: '1px solid var(--line)', paddingBottom: 8 }}>
-                  <span style={{ color: 'var(--text-2)' }}>BLOCK FUEL (INIT B 2R)</span>
-                  <strong style={{ color: 'var(--accent)', fontWeight: 600 }}>
-                    {toK(f.blockFuel)} ({f.blockFuel.toLocaleString()} {shortUnit})
-                  </strong>
-                </div>
-                <div style={{ display: 'flex', justifyContent: 'space-between', borderBottom: '1px solid var(--line)', paddingBottom: 8 }}>
-                  <span style={{ color: 'var(--text-2)' }}>THS TRIM SETTING</span>
-                  <strong style={{ fontWeight: 600 }}>{stats.trimLabel}</strong>
-                </div>
-                <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                  <span style={{ color: 'var(--text-2)' }}>HOLDING FUEL MARGIN</span>
-                  <strong
-                    style={{ fontWeight: 600, color: stats.holdingMargin >= 0 ? 'var(--ok)' : 'var(--danger)' }}
-                  >
-                    {stats.holdingMargin >= 0 ? '+' : ''}
-                    {stats.holdingMargin.toLocaleString()} {shortUnit}
-                  </strong>
-                </div>
+              <div className="panel-pad" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                {quickFmsItems.map((item) => {
+                  const isCopied = copiedChipId === item.id;
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      className="fms-copy-row"
+                      onClick={() => handleCopyFmsValue(item.value, item.label, item.id)}
+                    >
+                      <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 1 }}>
+                        <span style={{ fontSize: 12.5, fontWeight: 600 }}>{item.label}</span>
+                        <span style={{ fontSize: 11, color: 'var(--text-3)' }}>{item.lsk}</span>
+                      </div>
+                      <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+                        <strong className="mono" style={{ fontSize: 13, color: 'var(--accent)' }}>
+                          {item.display}
+                        </strong>
+                        {isCopied ? (
+                          <Check size={14} color="var(--ok)" />
+                        ) : (
+                          <Copy size={13} color="var(--text-3)" />
+                        )}
+                      </div>
+                    </button>
+                  );
+                })}
               </div>
             </section>
+
+            <CgEnvelopeCard
+              zfwCg={stats.zfwCg}
+              towCg={stats.towCg}
+              trimLabel={stats.trimLabel}
+            />
           </div>
         </div>
       )}
@@ -778,7 +1316,15 @@ export function WeightsFuelView({ flight }: WeightsFuelViewProps) {
               );
             })}
           </div>
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 18, fontSize: 12.5, fontVariantNumeric: 'tabular-nums' }}>
+          <div
+            style={{
+              display: 'flex',
+              flexWrap: 'wrap',
+              gap: 18,
+              fontSize: 12.5,
+              fontVariantNumeric: 'tabular-nums',
+            }}
+          >
             {fuelSegments.map((seg) => (
               <div key={seg.label} style={{ display: 'inline-flex', alignItems: 'center', gap: 7 }}>
                 <span style={{ width: 10, height: 10, borderRadius: 2, background: seg.color }} />
@@ -795,31 +1341,107 @@ export function WeightsFuelView({ flight }: WeightsFuelViewProps) {
   );
 }
 
-function McduRow({
-  lLabel,
-  lVal,
-  lColor,
-  rLabel,
-  rVal,
-  rColor,
+function CgEnvelopeCard({
+  zfwCg,
+  towCg,
+  trimLabel,
 }: {
-  lLabel: string;
-  lVal: string;
-  lColor: string;
-  rLabel: string;
-  rVal: string;
-  rColor: string;
+  zfwCg: number;
+  towCg: number;
+  trimLabel: string;
 }) {
+  // CG marker X position inside SVG envelope (16% .. 40% MAC -> x 36 .. 244)
+  const cgToX = (mac: number) => Math.max(40, Math.min(240, 36 + ((mac - 16) / 24) * 208));
+  const zfwX = cgToX(zfwCg);
+  const towX = cgToX(towCg);
+  const labelAlignLeft = Math.max(zfwX, towX) > 175;
+
   return (
-    <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12 }}>
-      <div>
-        <div style={{ fontSize: 10, color: '#94a3b8', letterSpacing: '0.04em' }}>{lLabel}</div>
-        <div style={{ fontSize: 15, fontWeight: 700, color: lColor }}>{lVal}</div>
+    <section className="panel">
+      <div className="panel-bar">
+        <h2 className="panel-bar-title">CG / MAC Trim Envelope</h2>
+        <span className="tag tag-accent">THS {trimLabel}</span>
       </div>
-      <div style={{ textAlign: 'right' }}>
-        <div style={{ fontSize: 10, color: '#94a3b8', letterSpacing: '0.04em' }}>{rLabel}</div>
-        <div style={{ fontSize: 15, fontWeight: 700, color: rColor }}>{rVal}</div>
+      <div className="panel-pad">
+        <svg
+          viewBox="0 0 280 148"
+          width="100%"
+          role="img"
+          aria-label="Center of Gravity MAC trim envelope"
+          style={{
+            background: 'var(--bg-inset)',
+            border: '1px solid var(--line)',
+            borderRadius: 'var(--radius)',
+            display: 'block',
+          }}
+        >
+          {/* Envelope Polygon */}
+          <polygon
+            points="64,122 86,28 214,28 226,122"
+            fill="var(--accent-dim)"
+            stroke="var(--accent)"
+            strokeWidth="1.5"
+          />
+          {/* Grid ticks */}
+          {[20, 25, 30, 35].map((mac) => {
+            const x = cgToX(mac);
+            return (
+              <g key={mac}>
+                <line x1={x} y1="22" x2={x} y2="122" stroke="var(--line)" strokeDasharray="2 3" />
+                <text
+                  x={x}
+                  y="138"
+                  textAnchor="middle"
+                  fontSize="9.5"
+                  fontFamily="var(--font-mono)"
+                  fill="var(--text-3)"
+                >
+                  {mac}%
+                </text>
+              </g>
+            );
+          })}
+
+          {/* Burn vector line from TOW to ZFW */}
+          <line
+            x1={towX}
+            y1="48"
+            x2={zfwX}
+            y2="86"
+            stroke="var(--text-2)"
+            strokeWidth="1.2"
+            strokeDasharray="3 2"
+          />
+
+          {/* ZFW CG Point */}
+          <circle cx={zfwX} cy="86" r="5" fill="#22c55e" stroke="#ffffff" strokeWidth="1.5" />
+          <text
+            x={labelAlignLeft ? zfwX - 9 : zfwX + 9}
+            y="90"
+            textAnchor={labelAlignLeft ? 'end' : 'start'}
+            fontSize="10"
+            fontFamily="var(--font-mono)"
+            fontWeight="700"
+            fill="#22c55e"
+          >
+            ZFW {zfwCg.toFixed(1)}%
+          </text>
+
+          {/* TOW CG Point */}
+          <circle cx={towX} cy="48" r="5" fill="#00c4d4" stroke="#ffffff" strokeWidth="1.5" />
+          <text
+            x={labelAlignLeft ? towX - 9 : towX + 9}
+            y="52"
+            textAnchor={labelAlignLeft ? 'end' : 'start'}
+            fontSize="10"
+            fontFamily="var(--font-mono)"
+            fontWeight="700"
+            fill="#00c4d4"
+          >
+            TOW {towCg.toFixed(1)}%
+          </text>
+        </svg>
       </div>
-    </div>
+    </section>
   );
 }

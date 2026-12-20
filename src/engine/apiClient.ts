@@ -26,6 +26,7 @@ interface ElectronBridge {
   checkForUpdates: () => Promise<UpdaterState>;
   quitAndInstallUpdate: () => Promise<boolean>;
   consumePendingChangelog: () => Promise<PendingChangelog | null>;
+  copyToClipboard?: (text: string) => Promise<boolean>;
   onUpdaterEvent: (callback: (state: UpdaterState) => void) => () => void;
 }
 
@@ -391,4 +392,44 @@ export async function consumePendingChangelog(): Promise<PendingChangelog | null
 export function subscribeUpdaterEvents(callback: (state: UpdaterState) => void): () => void {
   if (!window.briefingX?.onUpdaterEvent) return () => {};
   return window.briefingX.onUpdaterEvent(callback);
+}
+
+export async function copyTextToClipboard(text: string): Promise<boolean> {
+  if (!text) return false;
+  if (window.briefingX?.copyToClipboard) {
+    try {
+      const ok = await window.briefingX.copyToClipboard(text);
+      if (ok) return true;
+    } catch {
+      // Fall through to web clipboard fallback
+    }
+  }
+  if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+    try {
+      await navigator.clipboard.writeText(text);
+      return true;
+    } catch {
+      // Fall through to execCommand fallback
+    }
+  }
+  if (typeof document !== 'undefined') {
+    try {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.setAttribute('readonly', '');
+      ta.style.position = 'fixed';
+      ta.style.top = '-9999px';
+      ta.style.left = '-9999px';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.focus();
+      ta.select();
+      const copied = document.execCommand('copy');
+      document.body.removeChild(ta);
+      return copied;
+    } catch {
+      return false;
+    }
+  }
+  return false;
 }

@@ -1,5 +1,5 @@
 const path = require('node:path');
-const { app, BrowserWindow, ipcMain, session, shell } = require('electron');
+const { app, BrowserWindow, clipboard, ipcMain, session, shell } = require('electron');
 const { fetchSimbrief, fetchWeatherAtis } = require('./aviationProxy.cjs');
 const { getSecret, getSecretsStatus, setSecret } = require('./secureStore.cjs');
 const { getSimBridgeStatus, probeXPlaneBeacon } = require('./simBridge.cjs');
@@ -238,6 +238,15 @@ ipcMain.handle('briefingx:quitAndInstallUpdate', async (event) => {
 ipcMain.handle('briefingx:consumePendingChangelog', async (event) => {
   assertTrustedSender(event);
   return consumePendingChangelog();
+});
+
+ipcMain.handle('briefingx:copyToClipboard', async (event, text) => {
+  assertTrustedSender(event);
+  if (typeof text !== 'string' || text.length === 0 || text.length > 32768) {
+    return false;
+  }
+  clipboard.writeText(text);
+  return true;
 });
 
 app.whenReady().then(() => {

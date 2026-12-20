@@ -8,9 +8,28 @@ export interface ChangelogEntry {
   }[];
 }
 
-export const APP_VERSION = '1.0.9';
+export const APP_VERSION = '1.0.10';
 
 export const APP_CHANGELOG: ChangelogEntry[] = [
+  {
+    version: '1.0.10',
+    date: '2026-12-20',
+    title: 'Redesigned Loadmaster Loadsheet, Interactive Cockpit MCDU & Copy ACARS Fix',
+    changes: [
+      {
+        tag: 'IMPROVED',
+        text: 'Redesigned the Loadmaster Paper Loadsheet into a crisp, structured IATA AHM 517 airline dispatch sheet with boxed flight metadata, ruled Weight/Limit/Margin status table, and interactive LMC (Last Minute Changes) adjustments.',
+      },
+      {
+        tag: 'IMPROVED',
+        text: 'Rebuilt the Cockpit MCDU Display as an authentic Airbus-style metallic avionics unit with row-locked clickable LSK buttons (1L–6L / 1R–6R), 3 switchable pages (INIT B, AOC LOAD, FUEL PRED), hardware key deck, BRT/DIM toggle, and live scratchpad copy feedback.',
+      },
+      {
+        tag: 'FIXED',
+        text: 'Fixed the Copy ACARS button (and one-click FMS value copying) by routing clipboard writes through a hardened native Electron clipboard IPC bridge instead of the sandbox-blocked web clipboard API.',
+      },
+    ],
+  },
   {
     version: '1.0.9',
     date: '2026-12-20',

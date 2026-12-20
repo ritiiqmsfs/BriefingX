@@ -13,6 +13,7 @@ contextBridge.exposeInMainWorld('briefingX', {
   checkForUpdates: () => ipcRenderer.invoke('briefingx:checkForUpdates'),
   quitAndInstallUpdate: () => ipcRenderer.invoke('briefingx:quitAndInstallUpdate'),
   consumePendingChangelog: () => ipcRenderer.invoke('briefingx:consumePendingChangelog'),
+  copyToClipboard: (text) => ipcRenderer.invoke('briefingx:copyToClipboard', text),
   onUpdaterEvent: (callback) => {
     const handler = (_event, state) => callback(state);
     ipcRenderer.on('briefingx:updaterEvent', handler);

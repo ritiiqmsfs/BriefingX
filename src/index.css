@@ -1395,6 +1395,776 @@ textarea {
   background: var(--accent);
 }
 
+/* ==========================================================================
+   IATA / LIDO-Style Loadmaster Paper Loadsheet
+   ========================================================================== */
+.ls-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.58fr) minmax(290px, 1fr);
+  gap: 20px;
+  align-items: start;
+}
+
+.ls-paper {
+  position: relative;
+  background: #f8f5ec;
+  color: #161b22;
+  border: 1px solid #cfc9b8;
+  border-radius: 3px;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.28);
+  overflow: hidden;
+}
+
+[data-theme='light'] .ls-paper {
+  box-shadow: 0 8px 24px rgba(15, 23, 34, 0.12);
+}
+
+.ls-perforation {
+  height: 9px;
+  background-image: radial-gradient(circle at 6px 4.5px, rgba(22, 27, 34, 0.22) 1.5px, transparent 1.7px);
+  background-size: 12px 9px;
+  background-color: #efeadc;
+  border-bottom: 1px dashed #c8c1ae;
+}
+
+.ls-perforation.bottom {
+  border-bottom: none;
+  border-top: 1px dashed #c8c1ae;
+}
+
+.ls-paper-body {
+  padding: 20px 24px 22px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.ls-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 14px;
+  padding-bottom: 12px;
+  border-bottom: 2px solid #161b22;
+}
+
+.ls-doc-title {
+  font-family: var(--font-mono);
+  font-size: 16px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: #11161d;
+  line-height: 1.15;
+}
+
+.ls-doc-sub {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  color: #4b5563;
+  letter-spacing: 0.04em;
+  margin-top: 3px;
+}
+
+.ls-header-right {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-shrink: 0;
+}
+
+.ls-edno {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 700;
+  color: #161b22;
+  border: 1.5px solid #161b22;
+  padding: 3px 8px;
+  letter-spacing: 0.06em;
+  background: #efeadc;
+}
+
+.ls-stamp {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  padding: 3px 9px;
+  border: 2px solid #15803d;
+  color: #15803d;
+  background: rgba(21, 128, 61, 0.06);
+  transform: rotate(-2deg);
+  white-space: nowrap;
+}
+
+.ls-stamp.overweight {
+  border-color: #b91c1c;
+  color: #b91c1c;
+  background: rgba(185, 28, 28, 0.08);
+}
+
+.ls-meta-grid {
+  display: grid;
+  grid-template-columns: 1.2fr 0.95fr 0.95fr 0.72fr 0.72fr 1.46fr;
+  border: 1.5px solid #1e2530;
+  background: #fcfaf4;
+}
+
+.ls-meta-cell {
+  padding: 7px 9px;
+  border-right: 1px solid #c9c3b3;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.ls-meta-cell:last-child {
+  border-right: none;
+}
+
+.ls-cell-k {
+  font-family: var(--font-mono);
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.07em;
+  color: #5a6472;
+  text-transform: uppercase;
+}
+
+.ls-cell-v {
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  font-weight: 700;
+  color: #11161d;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ls-load-split {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.ls-subbox {
+  border: 1px solid #bfb8a6;
+  background: #fcfaf4;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.ls-subbox-head {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.07em;
+  color: #161b22;
+  border-bottom: 1px solid #d5cfc0;
+  padding-bottom: 4px;
+  margin-bottom: 2px;
+}
+
+.ls-kv-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 10px;
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  color: #2b3340;
+}
+
+.ls-kv-row strong {
+  color: #11161d;
+  font-weight: 700;
+}
+
+.ls-kv-row.total {
+  border-top: 1px solid #161b22;
+  padding-top: 5px;
+  margin-top: 2px;
+  font-weight: 700;
+  color: #11161d;
+}
+
+.ls-table-wrap {
+  border: 1.5px solid #1e2530;
+  overflow-x: auto;
+}
+
+.ls-weight-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.ls-weight-table thead th {
+  background: #181f2a;
+  color: #f8f5ec;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  padding: 7px 10px;
+  text-align: right;
+}
+
+.ls-weight-table thead th:first-child {
+  text-align: left;
+}
+
+.ls-weight-table thead th:last-child {
+  text-align: center;
+}
+
+.ls-weight-table tbody td {
+  padding: 7px 10px;
+  border-bottom: 1px solid #d5cfc0;
+  text-align: right;
+  color: #252d3a;
+}
+
+.ls-weight-table tbody td:first-child {
+  text-align: left;
+}
+
+.ls-weight-table tbody td:last-child {
+  text-align: center;
+}
+
+.ls-weight-table tbody tr:last-child td {
+  border-bottom: none;
+}
+
+.ls-weight-table tbody tr.is-major {
+  background: #ede8da;
+}
+
+.ls-weight-table tbody tr.is-major td {
+  font-weight: 700;
+  color: #11161d;
+  border-top: 1px solid #a9a18e;
+  border-bottom: 1px solid #a9a18e;
+}
+
+.ls-pill-ok {
+  display: inline-block;
+  padding: 1px 6px;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  color: #15803d;
+  border: 1px solid #15803d;
+  background: rgba(21, 128, 61, 0.09);
+}
+
+.ls-pill-over {
+  display: inline-block;
+  padding: 1px 6px;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  color: #b91c1c;
+  border: 1px solid #b91c1c;
+  background: rgba(185, 28, 28, 0.11);
+}
+
+.ls-summary-strip {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  border: 1px solid #bfb8a6;
+  background: #f2ede0;
+}
+
+.ls-summary-cell {
+  padding: 8px 10px;
+  border-right: 1px solid #cfc9b8;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.ls-summary-cell:last-child {
+  border-right: none;
+}
+
+.ls-lmc-box {
+  border-top: 1.5px dashed #9ca3af;
+  padding-top: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-family: var(--font-mono);
+}
+
+.ls-lmc-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.ls-lmc-title {
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  color: #161b22;
+}
+
+.ls-lmc-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+
+.ls-lmc-btn {
+  border: 1px solid #a8a190;
+  background: #fcfaf4;
+  color: #1f2937;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: 2px;
+  cursor: pointer;
+  transition: background-color 0.12s ease, border-color 0.12s ease;
+}
+
+.ls-lmc-btn:hover {
+  background: #e7e1d1;
+  border-color: #161b22;
+}
+
+.ls-lmc-btn.reset {
+  border-color: #b91c1c;
+  color: #b91c1c;
+}
+
+.ls-lmc-grid {
+  display: grid;
+  grid-template-columns: 0.8fr 1.3fr 0.9fr 1fr;
+  gap: 8px;
+  font-size: 11px;
+  padding: 4px 0;
+  border-bottom: 1px solid #d5cfc0;
+}
+
+.ls-lmc-grid.head {
+  font-size: 10px;
+  font-weight: 700;
+  color: #4b5563;
+  border-bottom: 1px solid #161b22;
+}
+
+.ls-footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding-top: 8px;
+  border-top: 1px solid #cfc9b8;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: #4b5563;
+}
+
+/* ==========================================================================
+   Authentic Airbus-Style Cockpit MCDU Unit
+   ========================================================================== */
+.mcdu-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 580px) minmax(280px, 1fr);
+  gap: 22px;
+  align-items: start;
+}
+
+.mcdu-unit {
+  position: relative;
+  background: linear-gradient(180deg, #2d3848 0%, #212a38 48%, #18202c 100%);
+  border: 2px solid #3f4f66;
+  border-radius: 10px;
+  padding: 16px 16px 18px;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.14),
+    inset 0 -2px 6px rgba(0, 0, 0, 0.45),
+    0 16px 40px rgba(0, 0, 0, 0.48);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  user-select: none;
+}
+
+[data-theme='light'] .mcdu-unit {
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.14),
+    0 14px 32px rgba(15, 23, 34, 0.22);
+}
+
+/* Corner Cockpit Dzuz Fasteners */
+.mcdu-screw {
+  position: absolute;
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 35%, #55647a, #1d2532 75%);
+  border: 1px solid #11161f;
+  box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.2);
+}
+
+.mcdu-screw::after {
+  content: '';
+  position: absolute;
+  top: 4px;
+  left: 1.5px;
+  right: 1.5px;
+  height: 1.5px;
+  background: #0d121a;
+  transform: rotate(-32deg);
+}
+
+.mcdu-screw.tl { top: 8px; left: 8px; }
+.mcdu-screw.tr { top: 8px; right: 8px; }
+.mcdu-screw.bl { bottom: 8px; left: 8px; }
+.mcdu-screw.br { bottom: 8px; right: 8px; }
+
+.mcdu-top-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 2px 18px 0;
+}
+
+.mcdu-id-group {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.mcdu-plate {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.11em;
+  color: #cbd5e1;
+}
+
+.mcdu-annunc {
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  padding: 2px 6px;
+  border-radius: 2px;
+  background: #0e131b;
+  border: 1px solid #2a3444;
+  color: #475569;
+}
+
+.mcdu-annunc.lit-ok {
+  color: #34d399;
+  border-color: rgba(52, 211, 153, 0.35);
+  box-shadow: 0 0 8px rgba(52, 211, 153, 0.18);
+}
+
+.mcdu-annunc.lit-cyan {
+  color: #22e5ff;
+  border-color: rgba(34, 229, 255, 0.35);
+  box-shadow: 0 0 8px rgba(34, 229, 255, 0.18);
+}
+
+.mcdu-brt-btn {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  padding: 3px 8px;
+  border-radius: 3px;
+  background: #141a24;
+  border: 1px solid #415066;
+  color: #cbd5e1;
+  cursor: pointer;
+  box-shadow: 0 2px 0 #0b0f16;
+  transition: transform 0.08s ease, border-color 0.12s ease;
+}
+
+.mcdu-brt-btn:hover {
+  border-color: #22e5ff;
+  color: #ffffff;
+}
+
+.mcdu-brt-btn:active {
+  transform: translateY(1px);
+  box-shadow: 0 1px 0 #0b0f16;
+}
+
+/* Row-Locked Screen + LSK Matrix */
+.mcdu-stage {
+  display: grid;
+  grid-template-columns: 36px minmax(0, 1fr) 36px;
+  gap: 8px;
+  align-items: stretch;
+}
+
+.mcdu-lsk-col {
+  display: grid;
+  grid-template-rows: repeat(6, 48px);
+  align-items: center;
+  padding-top: 36px;
+  padding-bottom: 36px;
+}
+
+.mcdu-lsk-btn {
+  width: 100%;
+  height: 24px;
+  border-radius: 3px;
+  background: linear-gradient(180deg, #1b222e 0%, #0f141c 100%);
+  border: 1px solid #49576e;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.12),
+    0 2px 0 #090d13;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  transition: border-color 0.1s ease, background-color 0.1s ease, transform 0.06s ease;
+}
+
+.mcdu-lsk-btn:hover:not(:disabled) {
+  border-color: #22e5ff;
+  background: linear-gradient(180deg, #243044 0%, #151c28 100%);
+}
+
+.mcdu-lsk-btn:active:not(:disabled) {
+  transform: translateY(1px);
+  box-shadow: 0 1px 0 #090d13;
+}
+
+.mcdu-lsk-btn:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.mcdu-lsk-bar {
+  width: 16px;
+  height: 2.5px;
+  border-radius: 1px;
+  background: #d8e1ee;
+}
+
+.mcdu-lsk-btn:hover:not(:disabled) .mcdu-lsk-bar {
+  background: #22e5ff;
+  box-shadow: 0 0 6px rgba(34, 229, 255, 0.6);
+}
+
+/* Recessed CRT Avionics Glass */
+.mcdu-crt-bezel {
+  background: #0c1017;
+  padding: 4px;
+  border-radius: 6px;
+  border: 1px solid #070a0f;
+  box-shadow:
+    inset 0 3px 10px rgba(0, 0, 0, 0.85),
+    0 1px 0 rgba(255, 255, 255, 0.08);
+}
+
+.mcdu-crt {
+  background: radial-gradient(ellipse at 50% 25%, #0c131d 0%, #05080d 72%, #030508 100%);
+  border: 1px solid #1a2433;
+  border-radius: 4px;
+  padding: 0 14px;
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  display: grid;
+  grid-template-rows: 30px repeat(6, 48px) 30px;
+  transition: filter 0.18s ease;
+}
+
+.mcdu-crt.is-dim {
+  filter: brightness(0.76) saturate(0.85);
+}
+
+.mcdu-crt-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12.5px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: #f8fafc;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.14);
+}
+
+.mcdu-crt-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.06);
+}
+
+.mcdu-crt-row:last-of-type {
+  border-bottom: none;
+}
+
+.mcdu-cell {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-width: 0;
+  padding: 2px 4px;
+  border-radius: 3px;
+  transition: background-color 0.12s ease;
+}
+
+.mcdu-cell.right {
+  text-align: right;
+  align-items: flex-end;
+}
+
+.mcdu-cell.is-clickable {
+  cursor: pointer;
+}
+
+.mcdu-cell.is-clickable:hover,
+.mcdu-cell.is-hl {
+  background: rgba(34, 229, 255, 0.1);
+}
+
+.mcdu-lbl {
+  font-size: 9.5px;
+  font-weight: 600;
+  letter-spacing: 0.07em;
+  color: #93a4bc;
+  line-height: 1.1;
+  text-transform: uppercase;
+}
+
+.mcdu-val {
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  line-height: 1.25;
+  margin-top: 2px;
+  white-space: nowrap;
+}
+
+.mcdu-val.cyan { color: #22e5ff; }
+.mcdu-val.green { color: #34d399; }
+.mcdu-val.amber { color: #fbbf24; }
+.mcdu-val.danger { color: #fb7185; }
+.mcdu-val.white { color: #f8fafc; }
+.mcdu-val.muted { color: #94a3b8; }
+
+.mcdu-scratchpad {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  border-top: 1px solid rgba(148, 163, 184, 0.22);
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Lower MCDU Hardware Function Key Deck */
+.mcdu-keydeck {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr)) repeat(4, auto);
+  gap: 7px;
+  padding: 10px 10px 4px;
+  border-top: 1px solid rgba(255, 255, 255, 0.07);
+}
+
+.mcdu-hw-key {
+  position: relative;
+  height: 36px;
+  padding: 0 10px;
+  border-radius: 4px;
+  background: linear-gradient(180deg, #1d2532 0%, #10151e 100%);
+  border: 1px solid #425168;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.12),
+    0 3px 0 #090c12;
+  color: #e2e8f0;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  transition: border-color 0.12s ease, transform 0.06s ease, color 0.12s ease;
+}
+
+.mcdu-hw-key:hover {
+  border-color: #22e5ff;
+  color: #ffffff;
+}
+
+.mcdu-hw-key:active {
+  transform: translateY(2px);
+  box-shadow: 0 1px 0 #090c12;
+}
+
+.mcdu-hw-key.active {
+  border-color: #22e5ff;
+  color: #22e5ff;
+  background: linear-gradient(180deg, #1b2e3d 0%, #101b24 100%);
+}
+
+.mcdu-hw-key.active::before {
+  content: '';
+  position: absolute;
+  top: 4px;
+  left: 10px;
+  right: 10px;
+  height: 2px;
+  border-radius: 1px;
+  background: #22e5ff;
+  box-shadow: 0 0 6px rgba(34, 229, 255, 0.8);
+}
+
+.mcdu-hw-key.clr {
+  color: #fbbf24;
+  border-color: rgba(251, 191, 36, 0.45);
+}
+
+/* Quick FMS Copy Chips */
+.fms-copy-row {
+  width: 100%;
+  border: 1px solid var(--line);
+  background: var(--bg-inset);
+  border-radius: var(--radius);
+  padding: 9px 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  cursor: pointer;
+  color: var(--text);
+  transition: border-color 0.12s ease, background-color 0.12s ease;
+}
+
+.fms-copy-row:hover {
+  border-color: var(--accent);
+  background: var(--bg-hover);
+}
+
 /* Responsive */
 @media (max-width: 980px) {
   .bx-topbar {
@@ -1411,8 +2181,20 @@ textarea {
   .hero-telemetry-bar {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-  .proc-split-panel {
+  .proc-split-panel,
+  .ls-layout,
+  .mcdu-layout {
     grid-template-columns: 1fr;
+  }
+  .ls-meta-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .ls-load-split,
+  .ls-summary-strip {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .mcdu-keydeck {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
   .proc-map-col {
     border-right: none;
