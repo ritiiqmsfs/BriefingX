@@ -27,13 +27,11 @@ function MeteorologicalWindbarb({
   cy,
   relAngleDeg,
   speedKt,
-  gustKt,
 }: {
   cx: number;
   cy: number;
   relAngleDeg: number | null;
   speedKt: number | null;
-  gustKt: number | null;
 }) {
   const spd = speedKt ?? 0;
 
@@ -134,19 +132,6 @@ function MeteorologicalWindbarb({
         <circle cx="0" cy="0" r="3.5" fill="var(--warn)" />
         {elements}
       </g>
-      {gustKt && (
-        <text
-          x={cx}
-          y={cy + 58}
-          textAnchor="middle"
-          fontSize="10"
-          fontWeight="700"
-          fontFamily="var(--font-mono)"
-          fill="var(--danger)"
-        >
-          GUST {gustKt} KT
-        </text>
-      )}
     </g>
   );
 }
@@ -328,7 +313,7 @@ export function RunwayBriefingGraphic({
           }}
         >
           <svg
-            viewBox="0 0 860 218"
+            viewBox="0 0 860 224"
             width="100%"
             style={{ minWidth: 680, display: 'block' }}
             role="img"
@@ -519,35 +504,63 @@ export function RunwayBriefingGraphic({
             </text>
 
             {/* Compass Ring for Windbarb */}
-            <circle cx="752" cy="108" r="56" fill="var(--bg-panel)" stroke="var(--line-strong)" strokeWidth="1.2" />
+            <circle cx="752" cy="102" r="54" fill="var(--bg-panel)" stroke="var(--line-strong)" strokeWidth="1.2" />
             {/* Miniature Runway Reference inside Windbarb Ring (horizontal = active runway left -> right) */}
-            <line x1="708" y1="108" x2="796" y2="108" stroke="var(--line-strong)" strokeWidth="6" />
-            <polygon points="798,108 790,104 790,112" fill="var(--accent)" />
+            <line x1="708" y1="102" x2="796" y2="102" stroke="var(--line-strong)" strokeWidth="6" />
+            <polygon points="798,102 790,98 790,106" fill="var(--accent)" />
 
             <MeteorologicalWindbarb
               cx={752}
-              cy={108}
+              cy={102}
               relAngleDeg={relWindAngle}
               speedKt={metar.windSpeedKt}
-              gustKt={metar.windGustKt}
             />
 
             <text
               x="752"
-              y="186"
+              y="179"
               textAnchor="middle"
-              fontSize="11.5"
+              fontSize="12"
               fontFamily="var(--font-mono)"
               fontWeight="700"
               fill="var(--text)"
             >
-              {metar.windSummary}
+              {metar.windSpeedKt === null
+                ? 'NO WIND'
+                : metar.windSpeedKt === 0
+                ? 'CALM'
+                : (
+                  <>
+                    {metar.windDirDeg === 'VRB'
+                      ? 'VRB'
+                      : `${String(metar.windDirDeg ?? 0).padStart(3, '0')}°`}
+                    {' / '}
+                    {metar.windSpeedKt}
+                    {metar.windGustKt ? (
+                      <tspan fill="var(--danger)">G{metar.windGustKt}</tspan>
+                    ) : null}
+                    {' KT'}
+                  </>
+                )}
             </text>
+            {metar.windVariableRange && (
+              <text
+                x="752"
+                y="195"
+                textAnchor="middle"
+                fontSize="10"
+                fontFamily="var(--font-mono)"
+                fontWeight="600"
+                fill="var(--warn)"
+              >
+                VRB {metar.windVariableRange}
+              </text>
+            )}
             <text
               x="752"
-              y="202"
+              y={metar.windVariableRange ? '211' : '198'}
               textAnchor="middle"
-              fontSize="10"
+              fontSize="9.5"
               fontFamily="var(--font-mono)"
               fill="var(--text-3)"
             >

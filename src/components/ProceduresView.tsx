@@ -105,7 +105,7 @@ export function ProceduresView({
                       <span style={{ color: isDep ? 'var(--accent)' : 'var(--warn)', fontWeight: 600 }}>
                         {altLabel}
                       </span>
-                      <span style={{ color: 'var(--text-2)' }}>{spdLabel}</span>
+                      <span style={{ color: 'var(--text)', fontWeight: 600 }}>{spdLabel}</span>
                     </div>
                   </button>
                 );

@@ -277,6 +277,7 @@ export function WeatherAtisView({
                   <button
                     key={`${tok.raw}-${idx}`}
                     type="button"
+                    title={`${tok.label}: ${tok.explanation}`}
                     onClick={() => setSelectedTokIdx(selectedTokIdx === idx ? null : idx)}
                     className={`metar-tok ${selectedTokIdx === idx ? 'active' : ''} ${
                       tok.severity === 'caution'

@@ -8,9 +8,28 @@ export interface ChangelogEntry {
   }[];
 }
 
-export const APP_VERSION = '1.0.6';
+export const APP_VERSION = '1.0.7';
 
 export const APP_CHANGELOG: ChangelogEntry[] = [
+  {
+    version: '1.0.7',
+    date: '2026-12-20',
+    title: 'Windbarb Readout Fix, Waypoint Contrast & METAR Temp Logic',
+    changes: [
+      {
+        tag: 'FIXED',
+        text: 'Replaced verbose wind strings under the Windbarb with compact aviation format (e.g. 270° / 18G30 KT + separate VRB range line) so gusting/variable winds never overflow or overlap.',
+      },
+      {
+        tag: 'IMPROVED',
+        text: 'Significantly increased contrast and font size for Track, Distance, and Speed numbers in the SID/STAR Waypoints panel for effortless cockpit readability.',
+      },
+      {
+        tag: 'FIXED',
+        text: 'Refined METAR Temp/Dewpoint caution underline to only trigger on actual freezing (≤ 0°C) or fog/mist spread (≤ 2°C) instead of mild CAVOK conditions (e.g. 10/07), and added instant hover tooltips on every METAR token.',
+      },
+    ],
+  },
   {
     version: '1.0.6',
     date: '2026-12-20',

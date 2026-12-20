@@ -477,7 +477,7 @@ export function decodeMetar(rawInput: string, plannedRunway = ''): DecodedMetar 
             : ''
         }`,
         severity:
-          temperatureC <= 10 && spread !== null && spread <= 3
+          temperatureC <= 0 || (spread !== null && spread <= 2)
             ? 'caution'
             : 'normal',
       });
