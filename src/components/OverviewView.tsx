@@ -1,4 +1,4 @@
-import { ChevronRight, RefreshCw } from 'lucide-react';
+import { ChevronRight } from 'lucide-react';
 import type {
   ArrivalMissedApproachPlan,
   DecodedAtis,
@@ -20,10 +20,7 @@ interface OverviewViewProps {
   arrAtis: DecodedAtis | null;
   eop: EngineOutPlan;
   missed: ArrivalMissedApproachPlan;
-  isRefreshingOfp: boolean;
   onNavigate: (section: NavSection) => void;
-  onRefreshOfp: () => void;
-  onOpenImport: () => void;
 }
 
 function formatDuration(min: number): string {
@@ -36,45 +33,41 @@ function VerticalFlightProfileSvg({
   cruiseFl,
   distanceNm,
   eteMin,
-  sidIdent,
-  starIdent,
 }: {
   cruiseFl: string;
   distanceNm: number;
   eteMin: number;
-  sidIdent: string;
-  starIdent: string;
 }) {
   return (
     <svg
-      viewBox="0 0 360 88"
+      viewBox="0 0 360 76"
       width="100%"
-      height="88"
+      height="76"
       role="img"
       aria-label="Vertical flight profile"
       style={{ display: 'block', overflow: 'visible' }}
     >
-      <line x1="12" y1="22" x2="348" y2="22" stroke="var(--line)" strokeDasharray="3 4" />
-      <line x1="12" y1="68" x2="348" y2="68" stroke="var(--line-strong)" />
+      <line x1="12" y1="24" x2="348" y2="24" stroke="var(--line)" strokeDasharray="3 4" />
+      <line x1="12" y1="62" x2="348" y2="62" stroke="var(--line-strong)" />
 
-      <path d="M 18 68 L 88 22 L 268 22 L 342 68 Z" fill="var(--accent-dim)" />
+      <path d="M 18 62 L 88 24 L 268 24 L 342 62 Z" fill="var(--accent-dim)" />
 
       <polyline
-        points="18,68 88,22 268,22 342,68"
+        points="18,62 88,24 268,24 342,62"
         fill="none"
         stroke="var(--accent)"
         strokeWidth="2.2"
         strokeLinejoin="miter"
       />
 
-      <circle cx="18" cy="68" r="3.5" fill="var(--accent)" />
-      <circle cx="88" cy="22" r="3" fill="var(--bg-panel)" stroke="var(--accent)" strokeWidth="2" />
-      <circle cx="268" cy="22" r="3" fill="var(--bg-panel)" stroke="var(--accent)" strokeWidth="2" />
-      <circle cx="342" cy="68" r="3.5" fill="var(--accent)" />
+      <circle cx="18" cy="62" r="3.5" fill="var(--accent)" />
+      <circle cx="88" cy="24" r="3" fill="var(--bg-panel)" stroke="var(--accent)" strokeWidth="2" />
+      <circle cx="268" cy="24" r="3" fill="var(--bg-panel)" stroke="var(--accent)" strokeWidth="2" />
+      <circle cx="342" cy="62" r="3.5" fill="var(--accent)" />
 
       <text
         x="178"
-        y="14"
+        y="15"
         textAnchor="middle"
         fontSize="11"
         fontWeight="600"
@@ -82,26 +75,6 @@ function VerticalFlightProfileSvg({
         fill="var(--accent)"
       >
         {cruiseFl} · {distanceNm} NM · ETE {formatDuration(eteMin)}
-      </text>
-      <text
-        x="114"
-        y="40"
-        textAnchor="start"
-        fontSize="9.5"
-        fontFamily="var(--font-mono)"
-        fill="var(--text-3)"
-      >
-        TOC · {sidIdent}
-      </text>
-      <text
-        x="246"
-        y="40"
-        textAnchor="end"
-        fontSize="9.5"
-        fontFamily="var(--font-mono)"
-        fill="var(--text-3)"
-      >
-        TOD · {starIdent}
       </text>
     </svg>
   );
@@ -118,10 +91,7 @@ export function OverviewView({
   arrAtis,
   eop,
   missed,
-  isRefreshingOfp,
   onNavigate,
-  onRefreshOfp,
-  onOpenImport,
 }: OverviewViewProps) {
   const isDep = phase === 'departure';
   const metar = isDep ? depMetar : arrMetar;
@@ -140,37 +110,13 @@ export function OverviewView({
   }
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 24 }}>
-      {/* Full-Width Architectural Hero Dispatch Band */}
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 22 }}>
+      {/* Clean Hero Dispatch Band (no duplicated Top Bar buttons or callsign) */}
       <section className="hero-band">
         <div className="hero-band-top">
-          <div
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              gap: 14,
-              flexWrap: 'wrap',
-            }}
-          >
-            <div className="hero-eyebrow">
-              {isDep ? 'Departure Dispatch' : 'Arrival Dispatch'} · {flight.aircraftName} (
-              {flight.registration}) · AIRAC {flight.airac}
-            </div>
-            <div style={{ display: 'flex', gap: 8 }}>
-              <button type="button" className="btn btn-sm" onClick={onOpenImport}>
-                Change Pilot ID
-              </button>
-              <button
-                type="button"
-                className="btn btn-sm btn-accent"
-                onClick={onRefreshOfp}
-                disabled={isRefreshingOfp}
-              >
-                <RefreshCw size={13} className={isRefreshingOfp ? 'spin' : ''} />
-                {isRefreshingOfp ? 'Syncing OFP...' : 'Sync SimBrief'}
-              </button>
-            </div>
+          <div className="hero-eyebrow">
+            {isDep ? 'Departure Dispatch' : 'Arrival Dispatch'} · {flight.aircraftName} (
+            {flight.registration}) · AIRAC {flight.airac}
           </div>
 
           <div className="hero-route-row">
@@ -178,7 +124,7 @@ export function OverviewView({
               <div className="hero-icao">{flight.origin.icao}</div>
               <div className="hero-airport-name">{flight.origin.name}</div>
               <div className="hero-rwy-line">
-                RWY {depRunway || '--'} · SID {flight.sid.ident}
+                RWY {depRunway || '--'} · {flight.sid.ident}
               </div>
             </div>
 
@@ -186,27 +132,19 @@ export function OverviewView({
               cruiseFl={flight.cruiseFl}
               distanceNm={flight.routeDistanceNm}
               eteMin={flight.estTimeEnrouteMin}
-              sidIdent={flight.sid.ident}
-              starIdent={flight.star.ident}
             />
 
             <div style={{ textAlign: 'right' }}>
               <div className="hero-icao">{flight.destination.icao}</div>
               <div className="hero-airport-name">{flight.destination.name}</div>
               <div className="hero-rwy-line">
-                RWY {arrRunway || '--'} · STAR {flight.star.ident}
+                RWY {arrRunway || '--'} · {flight.star.ident}
               </div>
             </div>
           </div>
         </div>
 
-        <div className="hero-telemetry-bar">
-          <div className="hero-tel-cell">
-            <span className="k-label">Callsign</span>
-            <span className="k-value" style={{ fontSize: 16 }}>
-              {flight.callsign}
-            </span>
-          </div>
+        <div className="hero-telemetry-bar" style={{ gridTemplateColumns: 'repeat(4, minmax(0, 1fr))' }}>
           <div className="hero-tel-cell">
             <span className="k-label">Passengers</span>
             <span className="k-value" style={{ fontSize: 16 }}>
@@ -234,7 +172,6 @@ export function OverviewView({
         </div>
       </section>
 
-      {/* Active Threats / Advisories */}
       {warnings.length > 0 && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
           {warnings.map((w, idx) => (
@@ -246,13 +183,13 @@ export function OverviewView({
         </div>
       )}
 
-      {/* Structured Operational Briefing Ledger */}
+      {/* Concise 4-Item Briefing Checklist */}
       <section className="panel">
         <div className="panel-bar">
           <h2 className="panel-bar-title">
-            {isDep ? 'Departure Briefing Checklist' : 'Arrival Briefing Checklist'}
+            {isDep ? 'Departure Briefing' : 'Arrival Briefing'}
           </h2>
-          <span className="k-label">Select section to inspect</span>
+          <span className="k-label">4 Sections</span>
         </div>
 
         <div className="ledger" style={{ borderTop: 'none' }}>
@@ -265,9 +202,7 @@ export function OverviewView({
               <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                 <span className="checklist-idx">01</span>
                 <strong style={{ fontSize: 14.5, fontWeight: 600 }}>
-                  {isDep
-                    ? `Departure Weather & ATIS (${flight.origin.icao})`
-                    : `Destination Weather & ATIS (${flight.destination.icao})`}
+                  Weather, Runway & ATIS ({isDep ? flight.origin.icao : flight.destination.icao})
                 </strong>
                 <span
                   className={`tag ${
@@ -283,8 +218,7 @@ export function OverviewView({
               </div>
               <span style={{ fontSize: 13, color: 'var(--text-2)', paddingLeft: 34 }}>
                 {metar.windSummary} · Vis {metar.visibilitySummary} · QNH {metar.qnhHpa ?? '----'}{' '}
-                hPa
-                {atis?.infoLetter ? ` · ATIS Info ${atis.infoLetter} (${atis.infoPhonetic})` : ''}
+                hPa{atis?.infoLetter ? ` · Info ${atis.infoLetter}` : ''}
               </span>
             </div>
             <ChevronRight size={17} color="var(--text-3)" />
@@ -299,16 +233,14 @@ export function OverviewView({
               <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                 <span className="checklist-idx">02</span>
                 <strong style={{ fontSize: 14.5, fontWeight: 600 }}>
-                  {isDep
-                    ? `SID & Initial Routing — ${flight.sid.ident}`
-                    : `STAR & Descent — ${flight.star.ident}`}
+                  {isDep ? `SID — ${flight.sid.ident}` : `STAR — ${flight.star.ident}`}
                 </strong>
                 <span className="tag tag-muted">RWY {activeRwy || '--'}</span>
               </div>
               <span style={{ fontSize: 13, color: 'var(--text-2)', paddingLeft: 34 }}>
                 {isDep
-                  ? `Exit ${flight.sid.transition} · Init Climb ${flight.sid.initialClimbOrDescFt.toLocaleString()} ft · TA ${flight.origin.transitionAltFt.toLocaleString()} ft · MSA ${flight.sid.msaFt.toLocaleString()} ft`
-                  : `Entry ${flight.star.transition} · Expected ${missed.expectedApproach} · TRL ${flight.destination.transitionLevel} · MSA ${flight.star.msaFt.toLocaleString()} ft`}
+                  ? `${flight.sid.fixes.length} waypoints · Init Climb ${flight.sid.initialClimbOrDescFt.toLocaleString()} ft · TA ${flight.origin.transitionAltFt.toLocaleString()} ft`
+                  : `${flight.star.fixes.length} waypoints · ${missed.expectedApproach} · TRL ${flight.destination.transitionLevel}`}
               </span>
             </div>
             <ChevronRight size={17} color="var(--text-3)" />
@@ -323,9 +255,7 @@ export function OverviewView({
               <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                 <span className="checklist-idx">03</span>
                 <strong style={{ fontSize: 14.5, fontWeight: 600 }}>
-                  {isDep
-                    ? 'Engine Out Procedures (EOP / EOSID)'
-                    : 'Missed Approach & OEI Go-Around'}
+                  {isDep ? 'Engine Out Procedures (EOP)' : 'Missed Approach & Go-Around'}
                 </strong>
                 <span className={`tag ${isDep && eop.overweightLanding ? 'tag-danger' : 'tag-warn'}`}>
                   {isDep
@@ -334,11 +264,11 @@ export function OverviewView({
                 </span>
               </div>
               <span style={{ fontSize: 13, color: 'var(--text-2)', paddingLeft: 34 }}>
-                {eop.familyLabel} SOP ({flight.aircraftIcao}) ·{' '}
+                {eop.familyLabel} SOP ·{' '}
                 {isDep
                   ? eop.overweightLanding
-                    ? 'Overweight Landing procedure required on immediate return'
-                    : 'Within Max Landing Weight for immediate return'
+                    ? 'Overweight immediate return'
+                    : 'Within Max Landing Weight'
                   : `Min Diversion Fuel ${missed.decisionFuel.toLocaleString()} ${flight.fuel.unit}`}
               </span>
             </div>
@@ -354,15 +284,13 @@ export function OverviewView({
               <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                 <span className="checklist-idx">04</span>
                 <strong style={{ fontSize: 14.5, fontWeight: 600 }}>
-                  Loadsheet — Weights, Passengers & Fuel
+                  Loadsheet (Paper & MCDU)
                 </strong>
-                <span className="tag tag-ok">{flight.weights.paxCount} PAX</span>
+                <span className="tag tag-ok">IN LIMITS</span>
               </div>
               <span style={{ fontSize: 13, color: 'var(--text-2)', paddingLeft: 34 }}>
-                ZFW {flight.weights.estZfw.toLocaleString()} · TOW{' '}
-                {flight.weights.estTow.toLocaleString()} · Est. LDW{' '}
-                {flight.weights.estLdw.toLocaleString()} · Block Fuel{' '}
-                {flight.fuel.blockFuel.toLocaleString()} {flight.weights.unit}
+                ZFW {flight.weights.estZfw.toLocaleString()} · Est. LDW{' '}
+                {flight.weights.estLdw.toLocaleString()} {flight.weights.unit} · Loadmaster & MCDU view
               </span>
             </div>
             <ChevronRight size={17} color="var(--text-3)" />

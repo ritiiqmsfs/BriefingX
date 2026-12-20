@@ -8,9 +8,28 @@ export interface ChangelogEntry {
   }[];
 }
 
-export const APP_VERSION = '1.0.5';
+export const APP_VERSION = '1.0.6';
 
 export const APP_CHANGELOG: ChangelogEntry[] = [
+  {
+    version: '1.0.6',
+    date: '2026-12-20',
+    title: 'Real Interactive SID/STAR Map & Streamlined Briefing Views',
+    changes: [
+      {
+        tag: 'NEW',
+        text: 'Replaced the static SVG diagram with a real interactive Leaflet map (Dark & Bright CartoDB basemaps + optional Topo terrain layer) showing real geography, true nautical-mile DME rings, and zoom-aware non-overlapping waypoint labels.',
+      },
+      {
+        tag: 'IMPROVED',
+        text: 'Redesigned SID/STAR into a side-by-side cockpit split: interactive map on the left synced directly with a clean, scrollable waypoint list on the right (hover or click any waypoint to focus it on the map).',
+      },
+      {
+        tag: 'IMPROVED',
+        text: 'Removed redundant data blocks, duplicate buttons, and repeated badges across Deck, Procedures, Weather/Runway, EOP, and Loadsheet for a cleaner, faster-to-scan briefing.',
+      },
+    ],
+  },
   {
     version: '1.0.5',
     date: '2026-12-16',

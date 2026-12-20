@@ -412,29 +412,6 @@ export function WeightsFuelView({ flight }: WeightsFuelViewProps) {
                     strokeDasharray="3 2"
                   />
                 </svg>
-
-                <div className="split-2" style={{ gap: 10 }}>
-                  <div className="info-box" style={{ padding: '10px 12px' }}>
-                    <div className="k-label">MACZFW / MACTOW</div>
-                    <div style={{ fontWeight: 600, marginTop: 2, fontVariantNumeric: 'tabular-nums' }}>
-                      {stats.zfwCg.toFixed(1)}% / {stats.towCg.toFixed(1)}%
-                    </div>
-                  </div>
-                  <div className="info-box" style={{ padding: '10px 12px' }}>
-                    <div className="k-label">Underload ({stats.limiting})</div>
-                    <div
-                      style={{
-                        fontWeight: 600,
-                        marginTop: 2,
-                        fontVariantNumeric: 'tabular-nums',
-                        color: stats.minMargin < 0 ? 'var(--danger)' : 'var(--ok)',
-                      }}
-                    >
-                      {stats.minMargin >= 0 ? '+' : ''}
-                      {stats.minMargin.toLocaleString()} {shortUnit}
-                    </div>
-                  </div>
-                </div>
               </div>
             </section>
 

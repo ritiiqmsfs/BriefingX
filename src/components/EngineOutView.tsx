@@ -27,7 +27,7 @@ export function EngineOutView({
 }: EngineOutViewProps) {
   if (phase === 'arrival') {
     return (
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 24 }}>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 22 }}>
         <div className="section-head">
           <div>
             <h1 className="section-title">
@@ -38,7 +38,6 @@ export function EngineOutView({
               {flight.destination.icao} · Expected {missed.expectedApproach} · {eop.familyLabel} SOP
             </div>
           </div>
-          <span className="tag tag-warn">MAA ~{missed.missedApproachAltFt.toLocaleString()} FT</span>
         </div>
 
         <div className="split-4" style={{ gridTemplateColumns: 'repeat(3, minmax(0, 1fr))' }}>
@@ -81,19 +80,20 @@ export function EngineOutView({
           </div>
         </section>
 
-        <div className="notice notice-warn">
-          <span>{missed.oeiGoAroundNote}</span>
-        </div>
-
-        <div className="notice">
-          <span>{missed.diversionPlan}</span>
+        <div className="split-2">
+          <div className="notice notice-warn">
+            <span>{missed.oeiGoAroundNote}</span>
+          </div>
+          <div className="notice">
+            <span>{missed.diversionPlan}</span>
+          </div>
         </div>
       </div>
     );
   }
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 24 }}>
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 22 }}>
       <div className="section-head">
         <div>
           <h1 className="section-title">
@@ -120,15 +120,6 @@ export function EngineOutView({
         </div>
       </div>
 
-      {eop.overweightLanding && (
-        <div className="notice notice-danger">
-          <span>
-            <strong>Overweight Landing Alert:</strong> {eop.returnOrDivertPlan}
-          </span>
-          <span className="tag tag-danger">OVER MLW</span>
-        </div>
-      )}
-
       <div className="split-4" style={{ gridTemplateColumns: 'repeat(3, minmax(0, 1fr))' }}>
         <div className="grid-cell">
           <span className="k-label">EO Accel Altitude</span>
@@ -151,7 +142,7 @@ export function EngineOutView({
           <span className="k-note">
             {eop.overweightLanding
               ? `+${eop.overweightMargin.toLocaleString()} ${eop.weightUnit} over MLW`
-              : 'Immediate return within limits'}
+              : 'Within Max Landing Weight'}
           </span>
         </div>
       </div>
@@ -213,8 +204,8 @@ export function EngineOutView({
             <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
               <span className="k-label">Flap Retraction & Return</span>
               <div style={{ fontSize: 13.5, lineHeight: 1.6 }}>{eop.flapRetractionGuidance}</div>
-              {!eop.overweightLanding && (
-                <div style={{ fontSize: 12.5, color: 'var(--ok)' }}>{eop.returnOrDivertPlan}</div>
+              {eop.overweightLanding && (
+                <div style={{ fontSize: 12.5, color: 'var(--danger)' }}>{eop.returnOrDivertPlan}</div>
               )}
             </div>
           </div>

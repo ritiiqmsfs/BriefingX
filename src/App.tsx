@@ -654,10 +654,7 @@ export function App() {
                   arrAtis={arrAtis}
                   eop={depEop}
                   missed={arrMissed}
-                  isRefreshingOfp={isImportingOfp}
                   onNavigate={navigateTo}
-                  onRefreshOfp={handleRefreshOfp}
-                  onOpenImport={() => setImportOpen(true)}
                 />
               )}
 
@@ -689,6 +686,7 @@ export function App() {
               {section === 'procedures' && arrMissed && (
                 <ProceduresView
                   phase={phase}
+                  theme={settings.theme}
                   flight={flight}
                   activeRunway={activeRunway}
                   arrAtis={arrAtis}

@@ -1032,6 +1032,269 @@ textarea {
   }
 }
 
+/* ==========================================================================
+   Interactive Leaflet SID / STAR Map & Side-by-Side Waypoint Panel
+   ========================================================================== */
+.proc-split-panel {
+  display: grid;
+  grid-template-columns: minmax(0, 1.75fr) minmax(290px, 1fr);
+  overflow: hidden;
+}
+
+.proc-map-col {
+  position: relative;
+  min-width: 0;
+  border-right: 1px solid var(--line);
+}
+
+.proc-list-col {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  max-height: 520px;
+  background: var(--bg-panel);
+}
+
+.proc-fix-scroll {
+  overflow-y: auto;
+  flex: 1;
+}
+
+.proc-fix-row {
+  width: 100%;
+  border: none;
+  border-bottom: 1px solid var(--line);
+  border-left: 3px solid transparent;
+  background: transparent;
+  color: var(--text);
+  padding: 10px 14px;
+  text-align: left;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  transition: background-color 0.12s ease, border-color 0.12s ease;
+}
+
+.proc-fix-row:last-child {
+  border-bottom: none;
+}
+
+.proc-fix-row:hover,
+.proc-fix-row.active {
+  background: var(--accent-dim);
+  border-left-color: var(--accent);
+}
+
+.proc-fix-main {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.proc-fix-idx {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-3);
+  font-variant-numeric: tabular-nums;
+  min-width: 18px;
+}
+
+.proc-fix-ident {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.proc-fix-trk {
+  margin-left: auto;
+  font-size: 11.5px;
+  color: var(--text-3);
+}
+
+.proc-fix-limits {
+  display: flex;
+  justify-content: space-between;
+  padding-left: 26px;
+  font-size: 11.5px;
+}
+
+.bx-leaflet-wrap {
+  position: relative;
+  width: 100%;
+  height: 520px;
+  background: var(--bg-inset);
+}
+
+.bx-leaflet-canvas {
+  width: 100%;
+  height: 100%;
+  background: var(--bg-inset);
+  z-index: 1;
+}
+
+.bx-map-controls {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  z-index: 600;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.bx-map-controls .btn {
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.28);
+}
+
+.bx-map-zoom-group {
+  display: inline-flex;
+  gap: 3px;
+  padding-left: 4px;
+}
+
+.bx-map-footnote {
+  position: absolute;
+  left: 12px;
+  bottom: 10px;
+  z-index: 600;
+  padding: 4px 9px;
+  border-radius: 3px;
+  background: rgba(16, 22, 32, 0.8);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  color: #cbd5e1;
+  font-size: 11px;
+  pointer-events: none;
+}
+
+[data-theme='light'] .bx-map-footnote {
+  background: rgba(255, 255, 255, 0.88);
+  border-color: var(--line);
+  color: var(--text-2);
+}
+
+/* Custom Aviation Leaflet Markers */
+.bx-map-divicon {
+  background: transparent;
+  border: none;
+}
+
+.bx-map-apt {
+  position: relative;
+  transform: translate(-50%, -50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  pointer-events: none;
+}
+
+.bx-map-apt-ring {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--bg-panel);
+  border: 2px solid var(--accent);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.45);
+}
+
+.bx-map-apt-rwy {
+  display: block;
+  width: 3px;
+  height: 13px;
+  background: var(--text);
+  border-radius: 1px;
+}
+
+.bx-map-apt-code {
+  margin-top: 3px;
+  padding: 1px 6px;
+  border-radius: 2px;
+  background: var(--bg-panel);
+  border: 1px solid var(--accent);
+  color: var(--accent);
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 700;
+  white-space: nowrap;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
+}
+
+.bx-map-fix {
+  position: relative;
+  width: 0;
+  height: 0;
+  cursor: pointer;
+}
+
+.bx-map-star {
+  position: absolute;
+  left: -5px;
+  top: -5px;
+  width: 10px;
+  height: 10px;
+  background: var(--fix-color, #00c4d4);
+  border: 1.5px solid #0c1118;
+  transform: rotate(45deg);
+  transition: transform 0.12s ease, background-color 0.12s ease;
+}
+
+.bx-map-fix.is-active .bx-map-star {
+  left: -6px;
+  top: -6px;
+  width: 12px;
+  height: 12px;
+  background: #ffffff;
+  border-color: var(--fix-color, #00c4d4);
+  box-shadow: 0 0 0 3px rgba(0, 196, 212, 0.35);
+}
+
+.bx-map-label {
+  position: absolute;
+  left: 11px;
+  top: 0;
+  transform: translateY(-50%);
+  display: flex;
+  flex-direction: column;
+  white-space: nowrap;
+  pointer-events: none;
+  line-height: 1.15;
+  text-shadow:
+    0 1px 3px rgba(8, 12, 18, 0.95),
+    0 0 6px rgba(8, 12, 18, 0.85);
+}
+
+[data-theme='light'] .bx-map-label {
+  text-shadow:
+    0 1px 2px rgba(255, 255, 255, 0.98),
+    0 0 5px rgba(255, 255, 255, 0.95);
+}
+
+.bx-map-fix.is-active .bx-map-label {
+  padding: 4px 8px;
+  border-radius: 3px;
+  background: var(--bg-panel);
+  border: 1px solid var(--fix-color, #00c4d4);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45);
+  text-shadow: none;
+}
+
+.bx-map-ident {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.bx-map-meta {
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  font-weight: 600;
+  color: var(--fix-color, #00c4d4);
+}
+
 /* Responsive */
 @media (max-width: 980px) {
   .bx-topbar {
@@ -1047,6 +1310,16 @@ textarea {
   }
   .hero-telemetry-bar {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .proc-split-panel {
+    grid-template-columns: 1fr;
+  }
+  .proc-map-col {
+    border-right: none;
+    border-bottom: 1px solid var(--line);
+  }
+  .proc-list-col {
+    max-height: 320px;
   }
   .split-2,
   .split-3,

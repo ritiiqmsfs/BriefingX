@@ -503,11 +503,6 @@ export function RunwayBriefingGraphic({
               {perf.marginM >= 0 ? `REM +${perf.marginM}m` : `SHORT ${perf.marginM}m`}
             </text>
 
-            {/* Bottom Legend */}
-            <text x={rwyX} y="205" fontSize="10" fontFamily="var(--font-mono)" fill="var(--text-3)">
-              ■ {perf.primaryLabel.toUpperCase()} · ■ {perf.secondaryLabel.toUpperCase()} · ■ REMAINING MARGIN (EST. BRIEFING ADVISORY)
-            </text>
-
             {/* Right Panel: Meteorological Windbarb Station */}
             <line x1="646" y1="16" x2="646" y2="204" stroke="var(--line)" />
 
