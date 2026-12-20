@@ -1,12 +1,20 @@
-import { Download, FileText, Moon, RefreshCw, Sun, X } from 'lucide-react';
+import { useState } from 'react';
+import { Download, FileText, Lock, Moon, RefreshCw, Sun, Trash2, X } from 'lucide-react';
 import { APP_VERSION } from '../data/changelog';
-import type { AppSettings, SimBridgeStatus, UpdaterState } from '../types/aviation';
+import type {
+  AppSettings,
+  SecretsStatus,
+  SimBridgeStatus,
+  UpdaterState,
+} from '../types/aviation';
 
 interface SettingsModalProps {
   open: boolean;
   onClose: () => void;
   settings: AppSettings;
   onUpdateSettings: (patch: Partial<AppSettings>) => void;
+  secretsStatus: SecretsStatus | null;
+  onSaveSecret: (keyName: 'sayIntentionsApiKey' | 'atisRelayApiKey', value: string) => Promise<void>;
   simBridge: SimBridgeStatus | null;
   updaterState: UpdaterState | null;
   onCheckUpdates: () => void;
@@ -19,13 +27,32 @@ export function SettingsModal({
   onClose,
   settings,
   onUpdateSettings,
+  secretsStatus,
+  onSaveSecret,
   simBridge,
   updaterState,
   onCheckUpdates,
   onInstallUpdate,
   onOpenChangelog,
 }: SettingsModalProps) {
+  const [siDraft, setSiDraft] = useState('');
+  const [relayDraft, setRelayDraft] = useState('');
+  const [savingKey, setSavingKey] = useState<string | null>(null);
+
   if (!open) return null;
+
+  const usingVault = Boolean(secretsStatus?.encryptionAvailable);
+
+  const handleSave = async (keyName: 'sayIntentionsApiKey' | 'atisRelayApiKey', val: string) => {
+    setSavingKey(keyName);
+    try {
+      await onSaveSecret(keyName, val);
+      if (keyName === 'sayIntentionsApiKey') setSiDraft('');
+      else setRelayDraft('');
+    } finally {
+      setSavingKey(null);
+    }
+  };
 
   return (
     <div
@@ -42,7 +69,9 @@ export function SettingsModal({
               Settings, Credentials & Updates
             </h2>
             <div style={{ fontSize: 13, color: 'var(--text-2)', marginTop: 3 }}>
-              Stored locally on your machine — never shared with third parties
+              {usingVault
+                ? 'API keys are encrypted with Windows DPAPI / OS Credential Vault'
+                : 'Stored locally on your machine — never shared with third parties'}
             </div>
           </div>
           <button
@@ -125,39 +154,133 @@ export function SettingsModal({
 
           <div className="rule" />
 
-          {/* Weather & ATIS Keys */}
+          {/* Weather & ATIS Keys (OS-encrypted in Electron) */}
           <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-            <span className="panel-bar-title">Weather & ATIS Credentials</span>
-
-            <div className="split-2">
-              <div className="field">
-                <label className="field-label" htmlFor="set-si-key">
-                  SayIntentions.AI API Key (Optional)
-                </label>
-                <input
-                  id="set-si-key"
-                  type="password"
-                  className="input mono"
-                  value={settings.sayIntentionsApiKey}
-                  onChange={(e) => onUpdateSettings({ sayIntentionsApiKey: e.target.value })}
-                  placeholder="Pilot Portal → Account"
-                />
-              </div>
-
-              <div className="field">
-                <label className="field-label" htmlFor="set-atisrelay-key">
-                  ATIS Relay Key (Optional)
-                </label>
-                <input
-                  id="set-atisrelay-key"
-                  type="password"
-                  className="input mono"
-                  value={settings.atisRelayApiKey}
-                  onChange={(e) => onUpdateSettings({ atisRelayApiKey: e.target.value })}
-                  placeholder="Optional X-Api-Key"
-                />
-              </div>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
+              <span className="panel-bar-title">Weather & ATIS Credentials</span>
+              {usingVault && (
+                <span className="tag tag-ok">
+                  <Lock size={11} />
+                  OS ENCRYPTED
+                </span>
+              )}
             </div>
+
+            {usingVault ? (
+              <div className="split-2">
+                <div className="field">
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <label className="field-label" htmlFor="set-si-key">
+                      SayIntentions.AI Key
+                    </label>
+                    {secretsStatus?.hasSayIntentionsKey && (
+                      <span className="tag tag-ok">SAVED</span>
+                    )}
+                  </div>
+                  <div style={{ display: 'flex', gap: 6 }}>
+                    <input
+                      id="set-si-key"
+                      type="password"
+                      className="input mono"
+                      value={siDraft}
+                      onChange={(e) => setSiDraft(e.target.value)}
+                      placeholder={
+                        secretsStatus?.hasSayIntentionsKey ? '•••••••• (enter to replace)' : 'Pilot Portal → Account'
+                      }
+                    />
+                    {siDraft.trim() ? (
+                      <button
+                        type="button"
+                        className="btn btn-sm btn-accent"
+                        disabled={savingKey === 'sayIntentionsApiKey'}
+                        onClick={() => handleSave('sayIntentionsApiKey', siDraft)}
+                      >
+                        Save
+                      </button>
+                    ) : secretsStatus?.hasSayIntentionsKey ? (
+                      <button
+                        type="button"
+                        className="btn btn-sm"
+                        title="Remove saved key"
+                        onClick={() => handleSave('sayIntentionsApiKey', '')}
+                      >
+                        <Trash2 size={13} />
+                      </button>
+                    ) : null}
+                  </div>
+                </div>
+
+                <div className="field">
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <label className="field-label" htmlFor="set-atisrelay-key">
+                      ATIS Relay Key
+                    </label>
+                    {secretsStatus?.hasAtisRelayKey && <span className="tag tag-ok">SAVED</span>}
+                  </div>
+                  <div style={{ display: 'flex', gap: 6 }}>
+                    <input
+                      id="set-atisrelay-key"
+                      type="password"
+                      className="input mono"
+                      value={relayDraft}
+                      onChange={(e) => setRelayDraft(e.target.value)}
+                      placeholder={
+                        secretsStatus?.hasAtisRelayKey ? '•••••••• (enter to replace)' : 'Optional X-Api-Key'
+                      }
+                    />
+                    {relayDraft.trim() ? (
+                      <button
+                        type="button"
+                        className="btn btn-sm btn-accent"
+                        disabled={savingKey === 'atisRelayApiKey'}
+                        onClick={() => handleSave('atisRelayApiKey', relayDraft)}
+                      >
+                        Save
+                      </button>
+                    ) : secretsStatus?.hasAtisRelayKey ? (
+                      <button
+                        type="button"
+                        className="btn btn-sm"
+                        title="Remove saved key"
+                        onClick={() => handleSave('atisRelayApiKey', '')}
+                      >
+                        <Trash2 size={13} />
+                      </button>
+                    ) : null}
+                  </div>
+                </div>
+              </div>
+            ) : (
+              <div className="split-2">
+                <div className="field">
+                  <label className="field-label" htmlFor="set-si-key">
+                    SayIntentions.AI API Key (Optional)
+                  </label>
+                  <input
+                    id="set-si-key"
+                    type="password"
+                    className="input mono"
+                    value={settings.sayIntentionsApiKey}
+                    onChange={(e) => onUpdateSettings({ sayIntentionsApiKey: e.target.value })}
+                    placeholder="Pilot Portal → Account"
+                  />
+                </div>
+
+                <div className="field">
+                  <label className="field-label" htmlFor="set-atisrelay-key">
+                    ATIS Relay Key (Optional)
+                  </label>
+                  <input
+                    id="set-atisrelay-key"
+                    type="password"
+                    className="input mono"
+                    value={settings.atisRelayApiKey}
+                    onChange={(e) => onUpdateSettings({ atisRelayApiKey: e.target.value })}
+                    placeholder="Optional X-Api-Key"
+                  />
+                </div>
+              </div>
+            )}
           </div>
 
           <div className="rule" />

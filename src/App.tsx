@@ -18,6 +18,7 @@ import type {
   AtisBroadcast,
   FlightPlan,
   PendingChangelog,
+  SecretsStatus,
   SimBridgeStatus,
   UpdaterState,
   WeatherAtisResult,
@@ -28,7 +29,10 @@ import {
   fetchSimBridgeStatus,
   fetchSimbriefRaw,
   fetchWeatherAndAtis,
+  getSecretsStatus,
   getUpdaterState,
+  isElectronEnv,
+  saveSecureSecret,
   subscribeUpdaterEvents,
   triggerCheckForUpdates,
   triggerQuitAndInstallUpdate,
@@ -59,6 +63,17 @@ const DEFAULT_SETTINGS: AppSettings = {
   sayIntentionsApiKey: '',
   atisRelayApiKey: '',
 };
+
+function persistNonSecretSettings(next: AppSettings) {
+  try {
+    const toStore = isElectronEnv()
+      ? { ...next, sayIntentionsApiKey: '', atisRelayApiKey: '' }
+      : next;
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(toStore));
+  } catch {
+    // Ignore storage error
+  }
+}
 
 function loadSavedSettings(): AppSettings {
   try {
@@ -144,8 +159,9 @@ export function App() {
   const [destFeed, setDestFeed] = useState<WeatherAtisResult | null>(null);
   const [isLoadingWx, setIsLoadingWx] = useState(false);
 
-  // Simulator bridge, auto-updater & post-update changelog
+  // Simulator bridge, encrypted credentials, auto-updater & post-update changelog
   const [simBridge, setSimBridge] = useState<SimBridgeStatus | null>(null);
+  const [secretsStatus, setSecretsStatus] = useState<SecretsStatus | null>(null);
   const [updaterState, setUpdaterState] = useState<UpdaterState | null>(null);
   const [changelogOpen, setChangelogOpen] = useState(false);
   const [changelogJustUpdated, setChangelogJustUpdated] = useState(false);
@@ -156,14 +172,23 @@ export function App() {
   const updateSettings = useCallback((patch: Partial<AppSettings>) => {
     setSettings((prev) => {
       const next = { ...prev, ...patch };
-      try {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
-      } catch {
-        // Ignore storage error
-      }
+      persistNonSecretSettings(next);
       return next;
     });
   }, []);
+
+  const handleSaveSecret = useCallback(
+    async (keyName: 'sayIntentionsApiKey' | 'atisRelayApiKey', value: string) => {
+      if (isElectronEnv()) {
+        const nextStatus = await saveSecureSecret(keyName, value);
+        if (nextStatus) setSecretsStatus(nextStatus);
+        updateSettings({ [keyName]: '' });
+      } else {
+        updateSettings({ [keyName]: value.trim() });
+      }
+    },
+    [updateSettings]
+  );
 
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', settings.theme);
@@ -173,6 +198,34 @@ export function App() {
     fetchSimBridgeStatus().then(setSimBridge);
     getUpdaterState().then(setUpdaterState);
     const unsubUpdater = subscribeUpdaterEvents(setUpdaterState);
+
+    // Migrate any legacy plaintext API keys from localStorage into OS-encrypted safeStorage (DPAPI)
+    if (isElectronEnv()) {
+      (async () => {
+        try {
+          const initial = loadSavedSettings();
+          if (initial.sayIntentionsApiKey) {
+            await saveSecureSecret('sayIntentionsApiKey', initial.sayIntentionsApiKey);
+          }
+          if (initial.atisRelayApiKey) {
+            await saveSecureSecret('atisRelayApiKey', initial.atisRelayApiKey);
+          }
+          if (initial.sayIntentionsApiKey || initial.atisRelayApiKey) {
+            const scrubbed = { ...initial, sayIntentionsApiKey: '', atisRelayApiKey: '' };
+            persistNonSecretSettings(scrubbed);
+            // Also wipe older legacy storage keys that may contain plaintext secrets
+            localStorage.removeItem('briefingx_settings_v3');
+            localStorage.removeItem('briefingx_settings_v2');
+            localStorage.removeItem('briefingx_settings_v1');
+            setSettings(scrubbed);
+          }
+          const st = await getSecretsStatus();
+          if (st) setSecretsStatus(st);
+        } catch {
+          // Ignore migration failure
+        }
+      })();
+    }
 
     // Check if the app just restarted after an update and show the Changelog automatically
     consumePendingChangelog().then((pending) => {
@@ -735,6 +788,8 @@ export function App() {
         }}
         settings={settings}
         onUpdateSettings={updateSettings}
+        secretsStatus={secretsStatus}
+        onSaveSecret={handleSaveSecret}
         simBridge={simBridge}
         updaterState={updaterState}
         onCheckUpdates={() => {

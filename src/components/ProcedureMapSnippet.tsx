@@ -278,13 +278,14 @@ export function ProcedureMapSnippet({
       const pt = map.latLngToContainerPoint([apt.lat, apt.lon]);
       placedPoints.push({ x: pt.x, y: pt.y });
 
+      const safeHdg = Number.isFinite(rwyHdg) ? Math.round(rwyHdg) % 360 : 0;
       const aptIcon = L.divIcon({
         className: 'bx-map-divicon',
         iconSize: [0, 0],
         html: `
           <div class="bx-map-apt">
             <div class="bx-map-apt-ring">
-              <span class="bx-map-apt-rwy" style="transform: rotate(${rwyHdg}deg)"></span>
+              <span class="bx-map-apt-rwy" style="transform: rotate(${safeHdg}deg)"></span>
             </div>
             <span class="bx-map-apt-code">${escapeHtml(apt.id)}</span>
           </div>

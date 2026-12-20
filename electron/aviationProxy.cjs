@@ -1,7 +1,22 @@
-// Shared Node.js backend service for BriefingX
-// Used by both Electron main process IPC and Vite dev server middleware (no CORS issues)
+// Hardened Node.js backend service for BriefingX
+// Enforces strict HTTPS host allowlist, response size caps, input validation, and secret redaction.
 
 const USER_AGENT = 'BriefingX-EFB/1.0 (MSFS2024 & X-Plane Briefing Suite)';
+const MAX_JSON_BYTES = 12 * 1024 * 1024; // 12 MB cap (covers full IVAO Whazzup & large SimBrief OFPs)
+const MAX_TEXT_BYTES = 512 * 1024; // 512 KB cap for METAR text responses
+
+const ALLOWED_UPSTREAM_HOSTS = new Set([
+  'www.simbrief.com',
+  'aviationweather.gov',
+  'metar.vatsim.net',
+  'data.vatsim.net',
+  'api.ivao.aero',
+  'datis.clowd.io',
+  'atisrelay.com',
+  'portal.sayintentions.ai',
+]);
+
+const VALID_SOURCES = new Set(['realworld', 'vatsim', 'ivao', 'sayintentions']);
 
 // Lightweight in-memory caches for network feeds
 const cache = {
@@ -9,12 +24,72 @@ const cache = {
   ivaoWhazzup: { fetchedAt: 0, data: null },
 };
 
-async function fetchJson(url, options = {}, timeoutMs = 12000) {
+function assertAllowedUpstreamUrl(rawUrl) {
+  const parsed = new URL(rawUrl);
+  if (parsed.protocol !== 'https:') {
+    throw new Error('Blocked non-HTTPS upstream request.');
+  }
+  if (!ALLOWED_UPSTREAM_HOSTS.has(parsed.hostname.toLowerCase())) {
+    throw new Error(`Blocked request to non-allowlisted host: ${parsed.hostname}`);
+  }
+  return parsed;
+}
+
+function redactSecrets(text, secrets = []) {
+  let out = String(text || '');
+  out = out.replace(/([?&](?:key|api_key|apikey|token)=)[^&\s]+/gi, '$1[REDACTED]');
+  for (const s of secrets) {
+    if (typeof s === 'string' && s.trim().length >= 4) {
+      out = out.split(s.trim()).join('[REDACTED]');
+    }
+  }
+  return out;
+}
+
+async function readResponseWithLimit(res, maxBytes) {
+  const contentLen = Number(res.headers.get('content-length') || '0');
+  if (contentLen > maxBytes) {
+    throw new Error(`Upstream response exceeded size limit (${maxBytes} bytes).`);
+  }
+
+  if (!res.body || typeof res.body.getReader !== 'function') {
+    const buf = Buffer.from(await res.arrayBuffer());
+    if (buf.length > maxBytes) {
+      throw new Error(`Upstream response exceeded size limit (${maxBytes} bytes).`);
+    }
+    return buf.toString('utf8');
+  }
+
+  const reader = res.body.getReader();
+  const chunks = [];
+  let total = 0;
+
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    total += value.byteLength;
+    if (total > maxBytes) {
+      try {
+        await reader.cancel();
+      } catch {
+        // Ignore
+      }
+      throw new Error(`Upstream response exceeded size limit (${maxBytes} bytes).`);
+    }
+    chunks.push(Buffer.from(value));
+  }
+
+  return Buffer.concat(chunks, total).toString('utf8');
+}
+
+async function fetchJson(url, options = {}, timeoutMs = 12000, secretsToRedact = []) {
+  const parsed = assertAllowedUpstreamUrl(url);
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
     const res = await fetch(url, {
       ...options,
+      redirect: 'error',
       signal: controller.signal,
       headers: {
         'User-Agent': USER_AGENT,
@@ -23,22 +98,26 @@ async function fetchJson(url, options = {}, timeoutMs = 12000) {
       },
     });
     if (!res.ok) {
-      const body = await res.text().catch(() => '');
-      throw new Error(`HTTP ${res.status} from ${new URL(url).hostname}: ${body.slice(0, 180)}`);
+      throw new Error(redactSecrets(`HTTP ${res.status} from ${parsed.hostname}`, secretsToRedact));
     }
     if (res.status === 204) return null;
-    return await res.json();
+    const raw = await readResponseWithLimit(res, MAX_JSON_BYTES);
+    return JSON.parse(raw);
+  } catch (err) {
+    throw new Error(redactSecrets(err?.message || 'Network request failed', secretsToRedact));
   } finally {
     clearTimeout(timer);
   }
 }
 
 async function fetchText(url, options = {}, timeoutMs = 12000) {
+  const parsed = assertAllowedUpstreamUrl(url);
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
     const res = await fetch(url, {
       ...options,
+      redirect: 'error',
       signal: controller.signal,
       headers: {
         'User-Agent': USER_AGENT,
@@ -46,19 +125,26 @@ async function fetchText(url, options = {}, timeoutMs = 12000) {
       },
     });
     if (!res.ok) {
-      throw new Error(`HTTP ${res.status} from ${new URL(url).hostname}`);
+      throw new Error(`HTTP ${res.status} from ${parsed.hostname}`);
     }
-    return await res.text();
+    return await readResponseWithLimit(res, MAX_TEXT_BYTES);
   } finally {
     clearTimeout(timer);
   }
 }
 
-async function fetchSimbrief({ username, userid }) {
-  const cleanUser = (username || '').trim();
-  const cleanId = (userid || '').trim();
+async function fetchSimbrief({ username, userid } = {}) {
+  const cleanUser = typeof username === 'string' ? username.trim().slice(0, 64) : '';
+  const cleanId = typeof userid === 'string' ? userid.trim().slice(0, 32) : '';
   if (!cleanUser && !cleanId) {
     throw new Error('Please enter a SimBrief Username or Pilot ID.');
+  }
+
+  if (cleanId && !/^[A-Za-z0-9._@-]+$/.test(cleanId)) {
+    throw new Error('Invalid SimBrief Pilot ID format.');
+  }
+  if (cleanUser && !/^[A-Za-z0-9._@\s-]+$/.test(cleanUser)) {
+    throw new Error('Invalid SimBrief Username format.');
   }
 
   const query =
@@ -67,21 +153,30 @@ async function fetchSimbrief({ username, userid }) {
       : `username=${encodeURIComponent(cleanUser || cleanId)}&json=1`;
 
   const url = `https://www.simbrief.com/api/xml.fetcher.php?${query}`;
+  assertAllowedUpstreamUrl(url);
+
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 15000);
   try {
     const res = await fetch(url, {
+      redirect: 'error',
       signal: controller.signal,
       headers: { 'User-Agent': USER_AGENT, Accept: 'application/json' },
     });
-    const data = await res.json().catch(() => null);
-    if (data?.fetch?.status && data.fetch.status.toLowerCase().includes('error')) {
-      throw new Error(data.fetch.status);
+    const raw = await readResponseWithLimit(res, MAX_JSON_BYTES);
+    let data = null;
+    try {
+      data = JSON.parse(raw);
+    } catch {
+      data = null;
+    }
+    if (data?.fetch?.status && String(data.fetch.status).toLowerCase().includes('error')) {
+      throw new Error(String(data.fetch.status).slice(0, 160));
     }
     if (!res.ok) {
       throw new Error(`SimBrief returned HTTP ${res.status}. Verify your Username or Pilot ID.`);
     }
-    if (!data) {
+    if (!data || typeof data !== 'object') {
       throw new Error('SimBrief returned an empty OFP.');
     }
     return data;
@@ -97,9 +192,9 @@ async function fetchNoaaMetarTaf(icao) {
     if (Array.isArray(list) && list.length > 0) {
       const item = list[0];
       return {
-        metar: item.rawOb || '',
-        taf: item.rawTaf || '',
-        stationName: item.name || '',
+        metar: typeof item.rawOb === 'string' ? item.rawOb : '',
+        taf: typeof item.rawTaf === 'string' ? item.rawTaf : '',
+        stationName: typeof item.name === 'string' ? item.name : '',
         elevationFt: typeof item.elev === 'number' ? Math.round(item.elev * 3.28084) : null,
       };
     }
@@ -130,10 +225,10 @@ async function fetchRealWorldDatis(icao, atisRelayKey) {
     const data = await fetchJson(`https://datis.clowd.io/api/${encodeURIComponent(icao)}`, {}, 8000);
     if (Array.isArray(data) && data.length > 0 && !data.error) {
       for (const entry of data) {
-        if (entry && entry.datis) {
+        if (entry && typeof entry.datis === 'string' && entry.datis) {
           broadcasts.push({
-            type: entry.type || 'combined',
-            code: entry.code || '',
+            type: String(entry.type || 'combined'),
+            code: String(entry.code || ''),
             callsign: `${icao} ${String(entry.type || 'ATIS').toUpperCase()}`,
             frequency: 'D-ATIS',
             text: entry.datis,
@@ -147,23 +242,25 @@ async function fetchRealWorldDatis(icao, atisRelayKey) {
   }
 
   // 2. Optional ATIS Relay key for extended global D-ATIS
-  if (broadcasts.length === 0 && atisRelayKey) {
+  if (broadcasts.length === 0 && typeof atisRelayKey === 'string' && atisRelayKey.trim()) {
+    const cleanKey = atisRelayKey.trim().slice(0, 256);
     try {
       const data = await fetchJson(
         `https://atisrelay.com/api/atis?icao=${encodeURIComponent(icao)}`,
-        { headers: { 'X-Api-Key': atisRelayKey } },
-        8000
+        { headers: { 'X-Api-Key': cleanKey } },
+        8000,
+        [cleanKey]
       );
-      if (data) {
+      if (data && typeof data === 'object') {
         providerUsed = 'ATIS Relay';
         for (const kind of ['combined', 'departure', 'arrival']) {
           if (data[kind]?.text || typeof data[kind] === 'string') {
             broadcasts.push({
               type: kind,
-              code: data[kind]?.code || '',
+              code: String(data[kind]?.code || ''),
               callsign: `${icao} ${kind.toUpperCase()}`,
               frequency: 'D-ATIS',
-              text: typeof data[kind] === 'string' ? data[kind] : data[kind].text,
+              text: typeof data[kind] === 'string' ? data[kind] : String(data[kind].text),
               source: 'Real World (ATIS Relay)',
             });
           }
@@ -197,9 +294,9 @@ async function fetchVatsimAtis(icao) {
     const text = Array.isArray(m.text_atis) ? m.text_atis.join(' ') : String(m.text_atis || '');
     return {
       type,
-      code: m.atis_code || '',
+      code: String(m.atis_code || ''),
       callsign: m.callsign,
-      frequency: m.frequency || '',
+      frequency: String(m.frequency || ''),
       text,
       source: 'VATSIM Live ATIS',
     };
@@ -231,7 +328,7 @@ async function fetchIvaoAtis(icao) {
     else if (cs.includes('APP') || cs.includes('ARR')) type = 'arrival';
     return {
       type,
-      code: m.atis.revision || '',
+      code: String(m.atis.revision || ''),
       callsign: m.callsign,
       frequency: m.frequency ? String(m.frequency) : '',
       text: m.atis.lines.join(' '),
@@ -245,44 +342,47 @@ async function fetchWeatherAtis({
   source = 'realworld',
   sayIntentionsKey = '',
   atisRelayKey = '',
-}) {
-  const cleanIcao = (icao || '').trim().toUpperCase();
+} = {}) {
+  const cleanIcao = typeof icao === 'string' ? icao.trim().toUpperCase() : '';
   if (!/^[A-Z0-9]{4}$/.test(cleanIcao)) {
-    throw new Error(`Invalid ICAO code: "${icao}"`);
+    throw new Error('Invalid ICAO code.');
   }
 
+  const safeSource = typeof source === 'string' && VALID_SOURCES.has(source) ? source : 'realworld';
   const fetchedAt = new Date().toISOString();
 
-  if (source === 'sayintentions') {
-    if (sayIntentionsKey && sayIntentionsKey.trim()) {
+  if (safeSource === 'sayintentions') {
+    const cleanKey = typeof sayIntentionsKey === 'string' ? sayIntentionsKey.trim().slice(0, 256) : '';
+    if (cleanKey) {
       try {
         const url = `https://portal.sayintentions.ai/api/mep/getWX?key=${encodeURIComponent(
-          sayIntentionsKey.trim()
+          cleanKey
         )}&icao=${encodeURIComponent(cleanIcao)}`;
-        const si = await fetchJson(url, {}, 12000);
-        const broadcasts = si?.atis
-          ? [
-              {
-                type: 'combined',
-                code: '',
-                callsign: `${cleanIcao} SAYINTENTIONS`,
-                frequency: 'SI WX API',
-                text: si.atis,
-                source: 'SayIntentions.AI Live WX API',
-              },
-            ]
-          : [];
+        const si = await fetchJson(url, {}, 12000, [cleanKey]);
+        const broadcasts =
+          si && typeof si.atis === 'string' && si.atis
+            ? [
+                {
+                  type: 'combined',
+                  code: '',
+                  callsign: `${cleanIcao} SAYINTENTIONS`,
+                  frequency: 'SI WX API',
+                  text: si.atis,
+                  source: 'SayIntentions.AI Live WX API',
+                },
+              ]
+            : [];
         return {
           icao: cleanIcao,
-          source,
+          source: safeSource,
           sourceLabel: 'SayIntentions.AI',
           status: broadcasts.length > 0 ? 'live' : 'metar_only',
           note:
             broadcasts.length > 0
               ? 'Live METAR, TAF, and ATIS fetched via SayIntentions.AI Weather API.'
               : 'SayIntentions.AI returned weather without an ATIS string.',
-          metar: si?.metar || '',
-          taf: si?.taf || '',
+          metar: typeof si?.metar === 'string' ? si.metar : '',
+          taf: typeof si?.taf === 'string' ? si.taf : '',
           atisBroadcasts: broadcasts,
           fetchedAt,
         };
@@ -290,10 +390,10 @@ async function fetchWeatherAtis({
         const fallback = await fetchNoaaMetarTaf(cleanIcao);
         return {
           icao: cleanIcao,
-          source,
+          source: safeSource,
           sourceLabel: 'SayIntentions.AI',
           status: 'fallback',
-          note: `SayIntentions.AI API error (${err.message}). Showing NOAA live METAR/TAF fallback.`,
+          note: `SayIntentions.AI API error (${redactSecrets(err.message, [cleanKey])}). Showing NOAA live METAR/TAF fallback.`,
           metar: fallback.metar,
           taf: fallback.taf,
           atisBroadcasts: [],
@@ -305,7 +405,7 @@ async function fetchWeatherAtis({
     const fallback = await fetchNoaaMetarTaf(cleanIcao);
     return {
       icao: cleanIcao,
-      source,
+      source: safeSource,
       sourceLabel: 'SayIntentions.AI',
       status: 'needs_key',
       note: 'Add your SayIntentions.AI Pilot API key in Settings to pull live SayIntentions ATIS & WX directly. Showing NOAA METAR/TAF meanwhile.',
@@ -316,7 +416,7 @@ async function fetchWeatherAtis({
     };
   }
 
-  if (source === 'vatsim') {
+  if (safeSource === 'vatsim') {
     const [noaa, vatsimMetarRaw, vatsimAtis] = await Promise.all([
       fetchNoaaMetarTaf(cleanIcao),
       fetchText(`https://metar.vatsim.net/metar.php?id=${encodeURIComponent(cleanIcao)}`, {}, 8000)
@@ -327,7 +427,7 @@ async function fetchWeatherAtis({
 
     return {
       icao: cleanIcao,
-      source,
+      source: safeSource,
       sourceLabel: 'VATSIM Network',
       status: vatsimAtis.length > 0 ? 'live' : 'metar_only',
       note:
@@ -341,7 +441,7 @@ async function fetchWeatherAtis({
     };
   }
 
-  if (source === 'ivao') {
+  if (safeSource === 'ivao') {
     const [noaa, ivaoAtis] = await Promise.all([
       fetchNoaaMetarTaf(cleanIcao),
       fetchIvaoAtis(cleanIcao).catch(() => []),
@@ -349,7 +449,7 @@ async function fetchWeatherAtis({
 
     return {
       icao: cleanIcao,
-      source,
+      source: safeSource,
       sourceLabel: 'IVAO Network',
       status: ivaoAtis.length > 0 ? 'live' : 'metar_only',
       note:

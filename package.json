@@ -3,9 +3,12 @@
   "productName": "BriefingX",
   "description": "Flight Deck Departure & Arrival Briefing Suite for MSFS 2024 and X-Plane 12",
   "private": true,
-  "version": "1.0.7",
+  "version": "1.0.8",
   "type": "module",
   "main": "electron/main.cjs",
+  "overrides": {
+    "semver": "^7.8.6"
+  },
   "repository": {
     "type": "git",
     "url": "https://github.com/ritiiqmsfs/BriefingX.git"

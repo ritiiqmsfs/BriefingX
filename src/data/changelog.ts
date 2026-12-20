@@ -8,9 +8,28 @@ export interface ChangelogEntry {
   }[];
 }
 
-export const APP_VERSION = '1.0.7';
+export const APP_VERSION = '1.0.8';
 
 export const APP_CHANGELOG: ChangelogEntry[] = [
+  {
+    version: '1.0.8',
+    date: '2026-12-20',
+    title: 'Desktop Security Hardening & OS-Encrypted Credential Vault',
+    changes: [
+      {
+        tag: 'NEW',
+        text: 'Encrypted API key storage using Electron safeStorage (Windows DPAPI / OS Credential Vault) — API keys are automatically migrated out of plaintext localStorage and kept strictly inside the Electron main process.',
+      },
+      {
+        tag: 'IMPROVED',
+        text: 'Enabled Chromium process sandboxing (sandbox: true), strict Content Security Policy (CSP), OS permission denial, IPC caller verification, and HTTPS allowlisting for external links & upstream aviation APIs.',
+      },
+      {
+        tag: 'FIXED',
+        text: 'Added upstream response size caps, redirect blocking, automatic secret redaction in error logs, and patched transitive semver dependency (0 production audit vulnerabilities).',
+      },
+    ],
+  },
   {
     version: '1.0.7',
     date: '2026-12-20',

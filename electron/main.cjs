@@ -1,9 +1,7 @@
 const path = require('node:path');
-const { app, BrowserWindow, ipcMain, shell } = require('electron');
-const {
-  fetchSimbrief,
-  fetchWeatherAtis,
-} = require('./aviationProxy.cjs');
+const { app, BrowserWindow, ipcMain, session, shell } = require('electron');
+const { fetchSimbrief, fetchWeatherAtis } = require('./aviationProxy.cjs');
+const { getSecret, getSecretsStatus, setSecret } = require('./secureStore.cjs');
 const { getSimBridgeStatus, probeXPlaneBeacon } = require('./simBridge.cjs');
 const {
   initAutoUpdater,
@@ -16,10 +14,107 @@ const {
 const isDev = !app.isPackaged;
 let mainWindow = null;
 
+// Strict allowlist for external browser links (prevents file://, smb://, ms-msdt:, RCE schemes)
+const ALLOWED_EXTERNAL_HOSTS = new Set([
+  'github.com',
+  'www.simbrief.com',
+  'dispatch.simbrief.com',
+  'portal.sayintentions.ai',
+  'www.vatsim.net',
+  'www.ivao.aero',
+]);
+
+function isAllowedExternalUrl(rawUrl) {
+  try {
+    const parsed = new URL(rawUrl);
+    if (parsed.protocol !== 'https:') return false;
+    return ALLOWED_EXTERNAL_HOSTS.has(parsed.hostname.toLowerCase());
+  } catch {
+    return false;
+  }
+}
+
+// Verify every IPC request originates strictly from our own trusted app window
+function assertTrustedSender(event) {
+  const frameUrl = event?.senderFrame?.url || '';
+  if (!frameUrl) {
+    throw new Error('Blocked untrusted IPC caller.');
+  }
+  if (isDev) {
+    if (frameUrl.startsWith('http://localhost:5173/') || frameUrl.startsWith('http://127.0.0.1:5173/')) {
+      return;
+    }
+    throw new Error('Blocked IPC caller outside dev server.');
+  }
+  if (!frameUrl.startsWith('file://')) {
+    throw new Error('Blocked IPC caller from non-local origin.');
+  }
+}
+
+function buildCspHeader() {
+  if (isDev) {
+    return [
+      "default-src 'self'",
+      "script-src 'self' 'unsafe-inline'",
+      "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+      "font-src 'self' https://fonts.gstatic.com",
+      "img-src 'self' data: https://server.arcgisonline.com",
+      "connect-src 'self' ws://localhost:5173 ws://127.0.0.1:5173 http://localhost:5173 http://127.0.0.1:5173",
+      "object-src 'none'",
+      "base-uri 'self'",
+      "form-action 'self'",
+      "frame-ancestors 'none'",
+    ].join('; ');
+  }
+
+  return [
+    "default-src 'self'",
+    "script-src 'self'",
+    "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+    "font-src 'self' https://fonts.gstatic.com",
+    "img-src 'self' data: https://server.arcgisonline.com",
+    "connect-src 'self'",
+    "object-src 'none'",
+    "base-uri 'self'",
+    "form-action 'self'",
+    "frame-ancestors 'none'",
+  ].join('; ');
+}
+
 function sendUpdaterEvent(state) {
   if (mainWindow && !mainWindow.isDestroyed()) {
     mainWindow.webContents.send('briefingx:updaterEvent', state);
   }
+}
+
+function configureSessionSecurity() {
+  const ses = session.defaultSession;
+
+  // Deny all Chromium OS permission requests (camera, microphone, geolocation, USB, etc.)
+  ses.setPermissionRequestHandler((_webContents, _permission, callback) => {
+    callback(false);
+  });
+  ses.setPermissionCheckHandler(() => false);
+
+  // Inject strict Content Security Policy on app responses
+  const csp = buildCspHeader();
+  ses.webRequest.onHeadersReceived((details, callback) => {
+    const isAppOrigin =
+      details.url.startsWith('file://') ||
+      (isDev &&
+        (details.url.startsWith('http://localhost:5173') ||
+          details.url.startsWith('http://127.0.0.1:5173')));
+
+    if (!isAppOrigin) {
+      callback({ responseHeaders: details.responseHeaders });
+      return;
+    }
+
+    const headers = { ...(details.responseHeaders || {}) };
+    headers['Content-Security-Policy'] = [csp];
+    headers['X-Content-Type-Options'] = ['nosniff'];
+    callback({ responseHeaders: headers });
+  });
 }
 
 function createWindow() {
@@ -29,19 +124,42 @@ function createWindow() {
     minWidth: 1100,
     minHeight: 720,
     title: `BriefingX v${app.getVersion()} — Flight Deck EFB Briefing Suite`,
-    backgroundColor: '#0b0f14',
+    backgroundColor: '#0c1118',
     autoHideMenuBar: true,
     webPreferences: {
       preload: path.join(__dirname, 'preload.cjs'),
       contextIsolation: true,
       nodeIntegration: false,
-      sandbox: false,
+      sandbox: true,
+      webSecurity: true,
+      allowRunningInsecureContent: false,
+      webviewTag: false,
+      navigateOnDragDrop: false,
     },
   });
 
+  // Only allow safe HTTPS links to allowlisted aviation domains
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
-    shell.openExternal(url);
+    if (isAllowedExternalUrl(url)) {
+      shell.openExternal(url);
+    }
     return { action: 'deny' };
+  });
+
+  // Prevent navigation to external/untrusted websites inside the Electron app window
+  mainWindow.webContents.on('will-navigate', (event, targetUrl) => {
+    const allowedDev =
+      isDev &&
+      (targetUrl.startsWith('http://localhost:5173') ||
+        targetUrl.startsWith('http://127.0.0.1:5173'));
+    if (!allowedDev) {
+      event.preventDefault();
+    }
+  });
+
+  // Block <webview> tag creation
+  mainWindow.webContents.on('will-attach-webview', (event) => {
+    event.preventDefault();
   });
 
   if (isDev) {
@@ -60,19 +178,70 @@ function createWindow() {
   });
 }
 
-// Register IPC handlers
-ipcMain.handle('briefingx:fetchSimbrief', async (_event, params) => fetchSimbrief(params));
-ipcMain.handle('briefingx:fetchWeatherAtis', async (_event, params) => fetchWeatherAtis(params));
-ipcMain.handle('briefingx:getSimBridgeStatus', async () => getSimBridgeStatus());
-ipcMain.handle('briefingx:probeXPlane', async () => probeXPlaneBeacon());
+// Register hardened IPC handlers (all sender-verified & argument-validated)
+ipcMain.handle('briefingx:fetchSimbrief', async (event, params) => {
+  assertTrustedSender(event);
+  return fetchSimbrief(params || {});
+});
+
+ipcMain.handle('briefingx:fetchWeatherAtis', async (event, params) => {
+  assertTrustedSender(event);
+  const safeParams = params && typeof params === 'object' ? params : {};
+  // Inject OS-encrypted secrets directly inside main process (keys never leave Electron main process)
+  const sayIntentionsKey = getSecret('sayIntentionsApiKey') || safeParams.sayIntentionsKey || '';
+  const atisRelayKey = getSecret('atisRelayApiKey') || safeParams.atisRelayKey || '';
+  return fetchWeatherAtis({
+    icao: safeParams.icao,
+    source: safeParams.source,
+    sayIntentionsKey,
+    atisRelayKey,
+  });
+});
+
+ipcMain.handle('briefingx:getSecretsStatus', async (event) => {
+  assertTrustedSender(event);
+  return getSecretsStatus();
+});
+
+ipcMain.handle('briefingx:setSecret', async (event, payload) => {
+  assertTrustedSender(event);
+  const safe = payload && typeof payload === 'object' ? payload : {};
+  return setSecret(safe.keyName, safe.value);
+});
+
+ipcMain.handle('briefingx:getSimBridgeStatus', async (event) => {
+  assertTrustedSender(event);
+  return getSimBridgeStatus();
+});
+
+ipcMain.handle('briefingx:probeXPlane', async (event) => {
+  assertTrustedSender(event);
+  return probeXPlaneBeacon();
+});
 
 // Auto-Updater & Changelog IPC handlers
-ipcMain.handle('briefingx:getUpdaterState', async () => getUpdaterState());
-ipcMain.handle('briefingx:checkForUpdates', async () => checkForUpdates());
-ipcMain.handle('briefingx:quitAndInstallUpdate', async () => quitAndInstallUpdate());
-ipcMain.handle('briefingx:consumePendingChangelog', async () => consumePendingChangelog());
+ipcMain.handle('briefingx:getUpdaterState', async (event) => {
+  assertTrustedSender(event);
+  return getUpdaterState();
+});
+
+ipcMain.handle('briefingx:checkForUpdates', async (event) => {
+  assertTrustedSender(event);
+  return checkForUpdates();
+});
+
+ipcMain.handle('briefingx:quitAndInstallUpdate', async (event) => {
+  assertTrustedSender(event);
+  return quitAndInstallUpdate();
+});
+
+ipcMain.handle('briefingx:consumePendingChangelog', async (event) => {
+  assertTrustedSender(event);
+  return consumePendingChangelog();
+});
 
 app.whenReady().then(() => {
+  configureSessionSecurity();
   createWindow();
   initAutoUpdater(sendUpdaterEvent);
 

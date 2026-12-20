@@ -1,6 +1,7 @@
 import type {
   AtisBroadcast,
   PendingChangelog,
+  SecretsStatus,
   SimBridgeStatus,
   UpdaterState,
   WeatherAtisResult,
@@ -17,6 +18,8 @@ interface ElectronBridge {
     sayIntentionsKey?: string;
     atisRelayKey?: string;
   }) => Promise<WeatherAtisResult>;
+  getSecretsStatus: () => Promise<SecretsStatus>;
+  setSecret: (keyName: 'sayIntentionsApiKey' | 'atisRelayApiKey', value: string) => Promise<SecretsStatus>;
   getSimBridgeStatus: () => Promise<SimBridgeStatus>;
   probeXPlane: () => Promise<{ detected: boolean; details: string }>;
   getUpdaterState: () => Promise<UpdaterState>;
@@ -365,6 +368,19 @@ export async function triggerCheckForUpdates(): Promise<UpdaterState | null> {
 export async function triggerQuitAndInstallUpdate(): Promise<boolean> {
   if (!window.briefingX?.quitAndInstallUpdate) return false;
   return window.briefingX.quitAndInstallUpdate();
+}
+
+export async function getSecretsStatus(): Promise<SecretsStatus | null> {
+  if (!window.briefingX?.getSecretsStatus) return null;
+  return window.briefingX.getSecretsStatus();
+}
+
+export async function saveSecureSecret(
+  keyName: 'sayIntentionsApiKey' | 'atisRelayApiKey',
+  value: string
+): Promise<SecretsStatus | null> {
+  if (!window.briefingX?.setSecret) return null;
+  return window.briefingX.setSecret(keyName, value);
 }
 
 export async function consumePendingChangelog(): Promise<PendingChangelog | null> {

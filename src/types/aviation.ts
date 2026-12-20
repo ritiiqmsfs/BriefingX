@@ -299,3 +299,9 @@ export interface PendingChangelog {
   updatedAt?: string;
 }
 
+export interface SecretsStatus {
+  encryptionAvailable: boolean;
+  hasSayIntentionsKey: boolean;
+  hasAtisRelayKey: boolean;
+}
+
