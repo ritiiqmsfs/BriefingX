@@ -2144,6 +2144,84 @@ textarea {
   border-color: rgba(251, 191, 36, 0.45);
 }
 
+.mcdu-unit.is-boeing {
+  background: linear-gradient(180deg, #352e29 0%, #26211e 50%, #1b1715 100%);
+  border-color: #544a42;
+}
+
+.mcdu-unit.is-boeing .mcdu-lsk-btn {
+  background: linear-gradient(180deg, #25201c 0%, #151210 100%);
+  border-color: #5a5048;
+}
+
+.mcdu-unit.is-boeing .mcdu-lsk-btn:hover:not(:disabled) {
+  border-color: #f472b6;
+  background: linear-gradient(180deg, #362c28 0%, #1f1916 100%);
+}
+
+.mcdu-unit.is-boeing .mcdu-lsk-btn:hover:not(:disabled) .mcdu-lsk-bar {
+  background: #f472b6;
+  box-shadow: 0 0 6px rgba(244, 114, 182, 0.65);
+}
+
+.mcdu-unit.is-boeing .mcdu-hw-key {
+  background: linear-gradient(180deg, #26211d 0%, #151210 100%);
+  border-color: #544a42;
+}
+
+.mcdu-unit.is-boeing .mcdu-hw-key:hover {
+  border-color: #f472b6;
+}
+
+.mcdu-unit.is-boeing .mcdu-hw-key.active {
+  border-color: #f472b6;
+  color: #f9a8d4;
+  background: linear-gradient(180deg, #382530 0%, #1e141a 100%);
+}
+
+.mcdu-unit.is-boeing .mcdu-hw-key.active::before {
+  background: #f472b6;
+  box-shadow: 0 0 6px rgba(244, 114, 182, 0.85);
+}
+
+.mcdu-unit.is-universal {
+  background: linear-gradient(180deg, #2b313a 0%, #1f242c 50%, #161a20 100%);
+  border-color: #444d5b;
+}
+
+.mcdu-annunc.lit-amber {
+  color: #fbbf24;
+  border-color: rgba(251, 191, 36, 0.45);
+  box-shadow: 0 0 8px rgba(251, 191, 36, 0.22);
+}
+
+.mcdu-val.magenta {
+  color: #f472b6;
+}
+
+.mcdu-hw-key.exec {
+  color: #e2e8f0;
+  border-color: #34d399;
+}
+
+.mcdu-hw-key.exec.lit {
+  color: #34d399;
+  border-color: #34d399;
+  background: linear-gradient(180deg, #163026 0%, #0e1e18 100%);
+}
+
+.mcdu-hw-key.exec.lit::before {
+  content: '';
+  position: absolute;
+  top: 4px;
+  left: 8px;
+  right: 8px;
+  height: 2.5px;
+  border-radius: 1px;
+  background: #34d399;
+  box-shadow: 0 0 8px rgba(52, 211, 153, 0.95);
+}
+
 /* Quick FMS Copy Chips */
 .fms-copy-row {
   width: 100%;

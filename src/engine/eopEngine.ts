@@ -11,10 +11,10 @@ export function detectAircraftFamily(icao: string): {
   label: string;
 } {
   const code = (icao || '').toUpperCase();
-  if (/^A(20N|21N|31[89]|32[01]|33[2389]|34[2356]|35[9K]|388)/.test(code)) {
+  if (/^A(19N|20N|21N|30[6B]|31[089]|32[01]|33[2389F]|34[2356]|35[9K]|38[08])/.test(code)) {
     return { family: 'AIRBUS_FBW', label: 'Airbus Fly-By-Wire' };
   }
-  if (/^B(38M|39M|712|73[2-9]|74[48]|75[23]|76[234]|77[23LW]|78[89X])/.test(code)) {
+  if (/^(B(3[789X]M|712|73[2-9]|74[248]|75[23]|76[234]|77[2389LW]|78[89X])|MD11)/.test(code)) {
     return { family: 'BOEING_JET', label: 'Boeing Commercial Jet' };
   }
   if (/^(E170|E175|E190|E195|E290|E295|CRJ[279X]|BCS[13]|A220|MD8|MD9|B46|RJ)/.test(code)) {

@@ -8,9 +8,28 @@ export interface ChangelogEntry {
   }[];
 }
 
-export const APP_VERSION = '1.0.10';
+export const APP_VERSION = '1.0.11';
 
 export const APP_CHANGELOG: ChangelogEntry[] = [
+  {
+    version: '1.0.11',
+    date: '2026-12-20',
+    title: 'Auto-Switching Boeing FMC CDU & Narrowbody / Widebody CG Envelopes',
+    changes: [
+      {
+        tag: 'NEW',
+        text: 'Automatic Boeing FMC CDU mode whenever a Boeing or MD-11 flight plan is loaded (B737 NG/MAX, B757, B767, B777/777X, B787 Dreamliner, B747-400/8, MD-11) — featuring charcoal-bronze hardware bezel, CALL/MSG/OFST annunciators, glowing green EXEC key, PERF INIT, TAKEOFF REF, ACARS LOAD, and Boeing Stab Trim Units.',
+      },
+      {
+        tag: 'NEW',
+        text: 'Dedicated aircraft-specific CG / MAC Trim Envelopes and weight-axis scaling for all popular narrowbodies and widebodies (A320 family, A330/A340, A350 XWB, A380, A300/A310, B737 NG/MAX, B757/B767, B777, B787, B747, MD-11, and Regional Jets).',
+      },
+      {
+        tag: 'IMPROVED',
+        text: 'Scaled Loadmaster Paper LMC limits and cargo step increments automatically for narrowbodies (±500 kg), widebodies (±1,000 kg), and super-heavy aircraft (±1,500 kg on B747 / A380).',
+      },
+    ],
+  },
   {
     version: '1.0.10',
     date: '2026-12-20',
