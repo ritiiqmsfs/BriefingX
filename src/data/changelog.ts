@@ -8,9 +8,36 @@ export interface ChangelogEntry {
   }[];
 }
 
-export const APP_VERSION = '1.1.1';
+export const APP_VERSION = '1.2.0';
 
 export const APP_CHANGELOG: ChangelogEntry[] = [
+  {
+    version: '1.2.0',
+    date: '2026-12-21',
+    title: 'SimBrief TLR Performance, Airport NOTAMs, Enroute Profile & Audit Hardening',
+    changes: [
+      {
+        tag: 'NEW',
+        text: 'SimBrief TLR Performance Integration: Automatically reads real SimBrief Takeoff & Landing TLR data (V1, VR, V2, FLEX/TOGA thrust, Flaps, Autobrake, VREF, real runway length, surface condition & actual/factored stop margins) inside Runway Briefing — clearly badged SIMBRIEF TLR vs. ESTIMATED.',
+      },
+      {
+        tag: 'NEW',
+        text: 'Airport NOTAMs & Dispatch Remarks: Parses SimBrief origin/destination NOTAMs (prioritizing runway closures, ILS/PAPI outages, taxiway closures, LVP & WIP) and dispatcher remarks into a collapsible panel in Weather & ATIS, automatically surfacing critical NOTAMs into TEM Threats.',
+      },
+      {
+        tag: 'NEW',
+        text: 'Enroute Weather & Step Climbs Strip: Displays SimBrief average wind component, ISA temperature deviation, tropopause level, and planned step climbs right inside the Filed Route panel.',
+      },
+      {
+        tag: 'FIXED',
+        text: 'Fixed wet-runway false positives caused by METAR station codes/remarks containing RA/SN substrings (e.g. LIRA, EDFZ), fixed 2-digit ATIS Transition Level padding (TL 70 → FL070), raised SID/STAR waypoint cap from 14 to 40 fixes, and eliminated weather-feed race conditions.',
+      },
+      {
+        tag: 'IMPROVED',
+        text: 'Resolved all linter warnings (0 errors, 0 warnings), removed unused template assets & placeholder bridge cards from Settings, and cleaned up dead stylesheet rules.',
+      },
+    ],
+  },
   {
     version: '1.1.1',
     date: '2026-12-21',

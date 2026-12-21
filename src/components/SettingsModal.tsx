@@ -1,12 +1,7 @@
 import { useEffect, useState } from 'react';
 import { BookOpen, Download, FileText, Lock, Moon, RefreshCw, Sun, Trash2, X } from 'lucide-react';
 import { APP_VERSION } from '../data/changelog';
-import type {
-  AppSettings,
-  SecretsStatus,
-  SimBridgeStatus,
-  UpdaterState,
-} from '../types/aviation';
+import type { AppSettings, SecretsStatus, UpdaterState } from '../types/aviation';
 
 interface SettingsModalProps {
   open: boolean;
@@ -15,7 +10,6 @@ interface SettingsModalProps {
   onUpdateSettings: (patch: Partial<AppSettings>) => void;
   secretsStatus: SecretsStatus | null;
   onSaveSecret: (keyName: 'sayIntentionsApiKey' | 'atisRelayApiKey', value: string) => Promise<void>;
-  simBridge: SimBridgeStatus | null;
   updaterState: UpdaterState | null;
   onCheckUpdates: () => void;
   onInstallUpdate: () => void;
@@ -30,7 +24,6 @@ export function SettingsModal({
   onUpdateSettings,
   secretsStatus,
   onSaveSecret,
-  simBridge,
   updaterState,
   onCheckUpdates,
   onInstallUpdate,
@@ -356,21 +349,6 @@ export function SettingsModal({
                   />
                 </div>
               )}
-            </div>
-
-            <div className="split-2">
-              <div className="info-box">
-                <div className="k-label">MSFS 2024 Bridge</div>
-                <div style={{ marginTop: 3, fontWeight: 500 }}>
-                  {simBridge?.msfs2024.protocol || 'SimConnect (Windows)'}
-                </div>
-              </div>
-              <div className="info-box">
-                <div className="k-label">X-Plane 12 Bridge</div>
-                <div style={{ marginTop: 3, fontWeight: 500 }}>
-                  {simBridge?.xplane12.protocol || 'UDP Port 49000'}
-                </div>
-              </div>
             </div>
           </div>
 

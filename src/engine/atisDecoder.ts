@@ -137,7 +137,7 @@ export function decodeAtis(
 
   // 5. Transition Level
   const trlMatch = upper.match(/\b(?:TRL|TRANSITION\s+LEVEL|TL)\s*(?:FL\s*)?(\d{2,3})\b/);
-  const transitionLevel = trlMatch ? `FL${trlMatch[1]}` : null;
+  const transitionLevel = trlMatch ? `FL${trlMatch[1].padStart(3, '0')}` : null;
 
   // 6. QNH / Altimeter
   let qnhText: string | null = null;

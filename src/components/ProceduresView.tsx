@@ -261,10 +261,10 @@ export function ProceduresView({
         </aside>
       </section>
 
-      {/* Compact Filed Route + Alternate (Arrival) */}
+      {/* Compact Filed Route + Enroute Weather & Step Climbs + Alternate (Arrival) */}
       <section className="panel">
         <div className="panel-bar" style={{ padding: '11px 18px' }}>
-          <h2 className="panel-bar-title">Filed Route</h2>
+          <h2 className="panel-bar-title">Filed Route & Enroute Profile</h2>
           <span className="k-label">
             {flight.routeDistanceNm} NM · {flight.cruiseFl}
             {!isDep && flight.alternate ? ` · ALTN ${flight.alternate.icao}` : ''}
@@ -272,8 +272,64 @@ export function ProceduresView({
         </div>
         <div
           className="panel-pad"
-          style={{ padding: '14px 18px', display: 'flex', flexDirection: 'column', gap: 10 }}
+          style={{ padding: '14px 18px', display: 'flex', flexDirection: 'column', gap: 12 }}
         >
+          {flight.enrouteWeather && (
+            <div className="enroute-strip" aria-label="Enroute Weather and Step Climbs">
+              <div className="enroute-cell">
+                <span className="k-label">Avg Wind Comp</span>
+                <strong
+                  className="mono"
+                  style={{
+                    fontSize: 'var(--fs-sm)',
+                    color:
+                      flight.enrouteWeather.avgWindCompKt >= 0 ? 'var(--ok)' : 'var(--warn)',
+                  }}
+                >
+                  {flight.enrouteWeather.avgWindCompKt >= 0
+                    ? `TLW +${flight.enrouteWeather.avgWindCompKt} kt`
+                    : `HDW ${Math.abs(flight.enrouteWeather.avgWindCompKt)} kt`}
+                  {flight.enrouteWeather.avgWindDir !== null &&
+                  flight.enrouteWeather.avgWindSpdKt !== null
+                    ? ` (${String(flight.enrouteWeather.avgWindDir).padStart(3, '0')}°/${flight.enrouteWeather.avgWindSpdKt})`
+                    : ''}
+                </strong>
+              </div>
+              <div className="enroute-cell">
+                <span className="k-label">ISA Deviation</span>
+                <strong className="mono" style={{ fontSize: 'var(--fs-sm)' }}>
+                  {flight.enrouteWeather.avgTempDevC !== null
+                    ? `ISA ${flight.enrouteWeather.avgTempDevC >= 0 ? '+' : ''}${flight.enrouteWeather.avgTempDevC}°C`
+                    : 'ISA 0°C'}
+                </strong>
+              </div>
+              <div className="enroute-cell">
+                <span className="k-label">Tropopause</span>
+                <strong className="mono" style={{ fontSize: 'var(--fs-sm)' }}>
+                  {flight.enrouteWeather.tropopauseFt
+                    ? `FL${Math.round(flight.enrouteWeather.tropopauseFt / 100)}`
+                    : '—'}
+                </strong>
+              </div>
+              <div className="enroute-cell">
+                <span className="k-label">Step Climbs</span>
+                <strong
+                  className="mono"
+                  style={{
+                    fontSize: 'var(--fs-sm)',
+                    color:
+                      flight.enrouteWeather.stepClimbs &&
+                      flight.enrouteWeather.stepClimbs !== 'None'
+                        ? 'var(--accent)'
+                        : 'var(--text-2)',
+                  }}
+                >
+                  {flight.enrouteWeather.stepClimbs || 'None'}
+                </strong>
+              </div>
+            </div>
+          )}
+
           <div className="raw-block" style={{ padding: '10px 14px' }}>
             {flight.routeString || 'Direct'}
           </div>

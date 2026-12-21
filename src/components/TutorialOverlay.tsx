@@ -130,13 +130,6 @@ export function TutorialOverlay({
   const isFirst = stepIdx === 0;
   const isLast = stepIdx === TOUR_STEPS.length - 1;
 
-  // Reset to step 0 whenever reopened
-  useEffect(() => {
-    if (open) {
-      setStepIdx(0);
-    }
-  }, [open]);
-
   // Navigate to relevant tab when flight is loaded so user sees each section live
   useEffect(() => {
     if (!open || !hasFlight || !step.navSection) return;

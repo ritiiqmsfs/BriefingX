@@ -4,6 +4,15 @@ export type WeatherSourceId = 'realworld' | 'vatsim' | 'ivao' | 'sayintentions';
 
 export type WeightUnit = 'kgs' | 'lbs';
 
+export interface NotamItem {
+  id: string;
+  icao: string;
+  category: 'RUNWAY' | 'NAVAID' | 'TAXIWAY' | 'AIRSPACE' | 'GENERAL';
+  severity: 'high' | 'moderate' | 'info';
+  headline: string;
+  raw: string;
+}
+
 export interface AirportInfo {
   icao: string;
   iata: string;
@@ -11,12 +20,49 @@ export interface AirportInfo {
   elevationFt: number;
   plannedRunway: string;
   runwayLengthFt: number;
+  runwayLengthIsTlr?: boolean;
   posLat: number;
   posLon: number;
   transitionAltFt: number;
   transitionLevel: string;
   metarRaw: string;
   tafRaw: string;
+  notams: NotamItem[];
+}
+
+export interface TakeoffPerformanceTlr {
+  runway: string;
+  lengthFt: number;
+  surfaceCondition: 'DRY' | 'WET' | 'CONTAMINATED';
+  flaps: string;
+  thrustSetting: string;
+  flexTempC: number | null;
+  v1: number | null;
+  vr: number | null;
+  v2: number | null;
+  distanceMarginFt: number | null;
+  limitCode: string;
+}
+
+export interface LandingPerformanceTlr {
+  runway: string;
+  lengthFt: number;
+  surfaceCondition: 'DRY' | 'WET' | 'CONTAMINATED';
+  flaps: string;
+  brakeSetting: string;
+  vref: number | null;
+  actualDistFt: number | null;
+  factoredDistFt: number | null;
+  distanceMarginFt: number | null;
+}
+
+export interface EnrouteWeatherSummary {
+  avgWindCompKt: number; // negative = headwind, positive = tailwind
+  avgWindDir: number | null;
+  avgWindSpdKt: number | null;
+  avgTempDevC: number | null;
+  tropopauseFt: number | null;
+  stepClimbs: string;
 }
 
 export interface ProcedureFix {
@@ -101,6 +147,9 @@ export interface FlightPlan {
   star: ProcedureInfo;
   weights: WeightBalance;
   fuel: FuelPlan;
+  tlrTakeoff?: TakeoffPerformanceTlr | null;
+  tlrLanding?: LandingPerformanceTlr | null;
+  enrouteWeather?: EnrouteWeatherSummary | null;
   remarks: string[];
   generatedAt: string;
 }

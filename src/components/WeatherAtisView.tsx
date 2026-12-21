@@ -100,11 +100,16 @@ export function WeatherAtisView({
   const [subTab, setSubTab] = useState<'brief' | 'sources'>('brief');
   const [selectedTokIdx, setSelectedTokIdx] = useState<number | null>(null);
   const [showFullTable, setShowFullTable] = useState(false);
+  const [showAllNotams, setShowAllNotams] = useState(false);
   const [probeIcao, setProbeIcao] = useState('KJFK');
   const [probeLoading, setProbeLoading] = useState(false);
   const [probeResult, setProbeResult] = useState<WeatherAtisResult | null>(null);
 
   const isDep = phase === 'departure';
+  const airport = isDep ? flight.origin : flight.destination;
+  const notams = airport.notams || [];
+  const highNotamCount = notams.filter((n) => n.severity === 'high').length;
+  const visibleNotams = showAllNotams ? notams : notams.slice(0, 3);
   const f = flight.fuel;
   const shortUnit = f.unit === 'kgs' ? 'KG' : 'LB';
 
@@ -465,6 +470,76 @@ export function WeatherAtisView({
               </div>
             )}
           </section>
+
+          {/* Compact Collapsible Airport NOTAMs & Dispatch Remarks (SimBrief OFP) */}
+          {(notams.length > 0 || flight.remarks.length > 0) && (
+            <section className="panel">
+              <div className="panel-bar">
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                  <h2 className="panel-bar-title">
+                    Airport NOTAMs & Dispatch Remarks — {icao}
+                  </h2>
+                  {highNotamCount > 0 ? (
+                    <span className="tag tag-danger">{highNotamCount} CRITICAL</span>
+                  ) : notams.length > 0 ? (
+                    <span className="tag tag-warn">{notams.length} NOTAM{notams.length === 1 ? '' : 'S'}</span>
+                  ) : null}
+                  {flight.remarks.length > 0 && (
+                    <span className="tag tag-muted">
+                      {flight.remarks.length} RMK
+                    </span>
+                  )}
+                </div>
+                {notams.length > 3 && (
+                  <button
+                    id="toggle-all-notams-btn"
+                    type="button"
+                    className="btn btn-sm"
+                    onClick={() => setShowAllNotams((v) => !v)}
+                  >
+                    {showAllNotams ? 'Show Top 3' : `Show All (${notams.length})`}
+                  </button>
+                )}
+              </div>
+
+              <div className="panel-pad" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                {visibleNotams.length > 0 && (
+                  <div className="notam-list">
+                    {visibleNotams.map((notam) => (
+                      <div key={notam.id} className="notam-row">
+                        <div className="notam-head">
+                          <span
+                            className={`tag ${
+                              notam.severity === 'high'
+                                ? 'tag-danger'
+                                : notam.severity === 'moderate'
+                                ? 'tag-warn'
+                                : 'tag-muted'
+                            }`}
+                          >
+                            {notam.category}
+                          </span>
+                          <span className="mono" style={{ fontSize: 'var(--fs-xs)', color: 'var(--text-3)' }}>
+                            {notam.id}
+                          </span>
+                        </div>
+                        <div className="mono notam-text">{notam.headline}</div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                {flight.remarks.length > 0 && (
+                  <div className="field" style={{ gap: 5 }}>
+                    <span className="field-label">Dispatcher Remarks</span>
+                    <div className="raw-block" style={{ padding: '10px 12px', fontSize: 'var(--fs-xs)' }}>
+                      {flight.remarks.join('\n')}
+                    </div>
+                  </div>
+                )}
+              </div>
+            </section>
+          )}
         </>
       ) : (
         /* Sub-Tab 2: Weather Sources (4 Clean Sources) + Station Lookup */

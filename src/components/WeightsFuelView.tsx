@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Check, Copy, RotateCcw } from 'lucide-react';
 import type { FlightPlan } from '../types/aviation';
 import { copyTextToClipboard } from '../engine/apiClient';
@@ -27,14 +27,9 @@ export function WeightsFuelView({ flight }: WeightsFuelViewProps) {
   const [copiedAcars, setCopiedAcars] = useState(false);
   const [copiedChipId, setCopiedChipId] = useState<string | null>(null);
 
-  // Optional Last Minute Changes (LMC) — defaults cleanly to NIL (0)
+  // Optional Last Minute Changes (LMC) — reset cleanly on flight switch via key={flight.id}
   const [lmcPaxDelta, setLmcPaxDelta] = useState(0);
   const [lmcCargoDelta, setLmcCargoDelta] = useState(0);
-
-  useEffect(() => {
-    setLmcPaxDelta(0);
-    setLmcCargoDelta(0);
-  }, [flight.id, flight.aircraftIcao]);
 
   const w = flight.weights;
   const f = flight.fuel;
@@ -78,13 +73,19 @@ export function WeightsFuelView({ flight }: WeightsFuelViewProps) {
     const minDiversion = f.alternateFuel + f.finalReserveFuel;
     const holdingMargin = f.estLandingFuel - minDiversion;
 
-    const now = new Date();
-    const dateStr = now
-      .toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: '2-digit' })
+    const parsedDate = new Date(flight.generatedAt);
+    const validDate = Number.isNaN(parsedDate.getTime()) ? new Date(0) : parsedDate;
+    const dateStr = validDate
+      .toLocaleDateString('en-GB', {
+        day: '2-digit',
+        month: 'short',
+        year: '2-digit',
+        timeZone: 'UTC',
+      })
       .replace(/\s+/g, '')
       .toUpperCase();
-    const timeStr = `${String(now.getUTCHours()).padStart(2, '0')}${String(
-      now.getUTCMinutes()
+    const timeStr = `${String(validDate.getUTCHours()).padStart(2, '0')}${String(
+      validDate.getUTCMinutes()
     ).padStart(2, '0')}Z`;
 
     return {
@@ -116,7 +117,7 @@ export function WeightsFuelView({ flight }: WeightsFuelViewProps) {
       dateStr,
       timeStr,
     };
-  }, [w, f, flight.aircraftIcao, lmcPaxDelta, lmcCargoDelta]);
+  }, [w, f, flight.aircraftIcao, flight.generatedAt, lmcPaxDelta, lmcCargoDelta]);
 
   const isBoeing = stats.balance.profile.avionicsStyle === 'boeing_cdu';
 

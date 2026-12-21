@@ -12,18 +12,34 @@ import type {
 } from '../types/aviation';
 import { getAircraftWeightProfile } from './aircraftProfiles';
 
+export function hasMetarPrecipitation(metar: DecodedMetar): boolean {
+  return metar.weatherPhenomena.some((w) =>
+    /Rain|Drizzle|Snow|Hail|Showers|Thunderstorm|Freezing|Ice Pellets|Sleet/i.test(w)
+  );
+}
+
+export function hasSevereMetarPrecipitation(metar: DecodedMetar): boolean {
+  return metar.weatherPhenomena.some((w) =>
+    /Heavy|Thunderstorm|Freezing|Snow|Hail|Ice Pellets/i.test(w)
+  );
+}
+
 export function buildDefaultDepartureOps(flight: FlightPlan, metar: DecodedMetar): DepartureOpsPlan {
   const profile = getAircraftWeightProfile(flight.aircraftIcao);
   const isBoeing = profile.avionicsStyle === 'boeing_cdu';
   const specialProcedures: string[] = [];
   if (metar.icingRisk) specialProcedures.push('Engine Anti-Ice');
 
+  const tlrThrust = (flight.tlrTakeoff?.thrustSetting || '').toUpperCase();
+  const thrustSetting: DepartureOpsPlan['thrustSetting'] =
+    tlrThrust.includes('TOGA') || tlrThrust === 'MAX' ? 'TOGA' : 'FLEX / DERATE';
+
   return {
     automationLevel: isBoeing
       ? 'LNAV / VNAV Armed · CMD A > 400 ft AGL'
       : 'Managed NAV / CLB · AP1 > 400 ft AGL',
     noiseAbatement: 'NADP 2',
-    thrustSetting: 'FLEX / DERATE',
+    thrustSetting,
     taxiRouteHotspots: '',
     specialProcedures,
   };
@@ -87,21 +103,40 @@ export function buildDefaultArrivalOps(
   const profile = getAircraftWeightProfile(flight.aircraftIcao);
   const isBoeing = profile.avionicsStyle === 'boeing_cdu';
   const isWet =
-    /RA|SN|DZ|SH|TS|FZ|GR|BR/.test(metar.raw || '') ||
-    metar.weatherPhenomena.length > 0;
+    hasMetarPrecipitation(metar) ||
+    flight.tlrLanding?.surfaceCondition === 'WET' ||
+    flight.tlrLanding?.surfaceCondition === 'CONTAMINATED';
   const isShortRwy =
     flight.destination.runwayLengthFt > 0 && flight.destination.runwayLengthFt < 8200;
 
+  const tlrFlaps = (flight.tlrLanding?.flaps || '').toUpperCase();
   const flapsSetting = isBoeing
-    ? profile.isWidebody
-      ? 'FLAPS 30'
+    ? tlrFlaps.includes('40')
+      ? 'FLAPS 40'
+      : tlrFlaps.includes('25')
+      ? 'FLAPS 25'
       : 'FLAPS 30'
+    : tlrFlaps.includes('3') && !tlrFlaps.includes('FULL')
+    ? 'CONF 3'
     : 'CONF FULL';
 
+  const tlrBrake = (flight.tlrLanding?.brakeSetting || '').toUpperCase();
   const autobrake = isBoeing
-    ? isWet || isShortRwy
+    ? tlrBrake.includes('MAX')
+      ? 'MAX AUTO'
+      : tlrBrake.includes('3')
+      ? 'AUTOBRAKE 3'
+      : tlrBrake.includes('1')
+      ? 'AUTOBRAKE 1'
+      : isWet || isShortRwy
       ? 'AUTOBRAKE 3'
       : 'AUTOBRAKE 2'
+    : tlrBrake.includes('MAX')
+    ? 'MAX'
+    : tlrBrake.includes('MED')
+    ? 'MED'
+    : tlrBrake.includes('LOW')
+    ? 'LOW'
     : isWet || isShortRwy
     ? 'MED'
     : 'LOW';
@@ -289,16 +324,31 @@ export function buildAutoThreats(params: {
         'Enable Engine Anti-Ice (and Wing Anti-Ice per SOP), check performance penalty on climb/landing distance, and inspect for ground de-icing if departing.',
     });
   }
-  if (/RA|SN|DZ|SH|TS|FZ|GR/.test(metar.raw || '')) {
+  if (hasMetarPrecipitation(metar)) {
     threats.push({
       id: `${phase}-wet-rwy`,
       phase,
       category: 'RUNWAY',
-      severity: /TS|FZ|SN|GR/.test(metar.raw || '') ? 'high' : 'moderate',
-      threat: `Precipitation reported (${metar.weatherPhenomena.join(', ') || 'Wet / Contaminated surface'}).`,
+      severity: hasSevereMetarPrecipitation(metar) ? 'high' : 'moderate',
+      threat: `Precipitation reported (${metar.weatherPhenomena.join(', ')}).`,
       mitigation: isDep
         ? 'Select WET/CONTAM in Runway Performance, verify reduced RTO Stop Margin, and brief hydroplaning/directional control.'
         : 'Use WET/CONTAM landing margin, select Autobrake MED/3 + MAX REV without delay, and anticipate reduced braking action.',
+    });
+  }
+
+  // 4b. High-Priority Airport NOTAMs (Runway closures, ILS/PAPI OTS)
+  const airportNotams = (isDep ? flight.origin.notams : flight.destination.notams) || [];
+  const criticalNotams = airportNotams.filter((n) => n.severity === 'high').slice(0, 2);
+  for (const n of criticalNotams) {
+    threats.push({
+      id: `${phase}-notam-${n.id}`,
+      phase,
+      category: n.category === 'RUNWAY' ? 'RUNWAY' : 'TRAFFIC / ATC',
+      severity: 'moderate',
+      threat: `NOTAM ${n.icao} (${n.category}): ${n.headline}`,
+      mitigation:
+        'Cross-check active chart & ATIS; verify unaffected runway/approach navaids and adjust routing or minima if required.',
     });
   }
 

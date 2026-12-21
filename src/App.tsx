@@ -24,7 +24,6 @@ import type {
   FlightPlan,
   PendingChangelog,
   SecretsStatus,
-  SimBridgeStatus,
   ThreatItem,
   UpdaterState,
   WeatherAtisResult,
@@ -32,7 +31,6 @@ import type {
 } from './types/aviation';
 import {
   consumePendingChangelog,
-  fetchSimBridgeStatus,
   fetchSimbriefRaw,
   fetchWeatherAndAtis,
   getSecretsStatus,
@@ -185,8 +183,7 @@ export function App() {
   const [destFeed, setDestFeed] = useState<WeatherAtisResult | null>(null);
   const [isLoadingWx, setIsLoadingWx] = useState(false);
 
-  // Simulator bridge, encrypted credentials, auto-updater & post-update changelog
-  const [simBridge, setSimBridge] = useState<SimBridgeStatus | null>(null);
+  // Encrypted credentials, auto-updater & post-update changelog
   const [secretsStatus, setSecretsStatus] = useState<SecretsStatus | null>(null);
   const [updaterState, setUpdaterState] = useState<UpdaterState | null>(null);
   const [changelogOpen, setChangelogOpen] = useState(false);
@@ -195,6 +192,7 @@ export function App() {
   const [tutorialOpen, setTutorialOpen] = useState(false);
 
   const startupFetchedRef = useRef(false);
+  const weatherReqIdRef = useRef(0);
 
   const handleCloseTutorial = useCallback(() => {
     setTutorialOpen(false);
@@ -234,7 +232,6 @@ export function App() {
   }, [settings.theme]);
 
   useEffect(() => {
-    fetchSimBridgeStatus().then(setSimBridge);
     getUpdaterState().then(setUpdaterState);
     const unsubUpdater = subscribeUpdaterEvents(setUpdaterState);
 
@@ -311,6 +308,27 @@ export function App() {
     };
   }, []);
 
+  const applyParsedFlight = useCallback((parsed: FlightPlan, closeModal: boolean) => {
+    setFlight(parsed);
+    setDepRunway(parsed.origin.plannedRunway);
+    setArrRunway(parsed.destination.plannedRunway);
+    setCustomEosidNotes('');
+    setMissedApproachAltFt(
+      Math.max(parsed.destination.elevationFt + 3000, Math.min(parsed.star.msaFt, 6000))
+    );
+    setMissedApproachRouteNotes('');
+    setDepOps(null);
+    setArrOps(null);
+    setApproachMinima(null);
+    setCustomThreats([]);
+    setMitigatedThreats({});
+    setBriefingChecked({ departure: {}, arrival: {} });
+    if (closeModal) {
+      setImportOpen(false);
+      setSection('overview');
+    }
+  }, []);
+
   const fetchAndLoadSimbrief = useCallback(
     async (identifier: string, closeModal = false) => {
       const cleaned = identifier.trim();
@@ -329,31 +347,14 @@ export function App() {
           /^\d+$/.test(cleaned) ? { userid: cleaned } : { username: cleaned }
         );
         const parsed = parseSimbriefOfp(raw, cleaned);
-        setFlight(parsed);
-        setDepRunway(parsed.origin.plannedRunway);
-        setArrRunway(parsed.destination.plannedRunway);
-        setCustomEosidNotes('');
-        setMissedApproachAltFt(
-          Math.max(parsed.destination.elevationFt + 3000, Math.min(parsed.star.msaFt, 6000))
-        );
-        setMissedApproachRouteNotes('');
-        setDepOps(null);
-        setArrOps(null);
-        setApproachMinima(null);
-        setCustomThreats([]);
-        setMitigatedThreats({});
-        setBriefingChecked({ departure: {}, arrival: {} });
-        if (closeModal) {
-          setImportOpen(false);
-          setSection('overview');
-        }
+        applyParsedFlight(parsed, closeModal);
       } catch (err) {
         setImportError(err instanceof Error ? err.message : 'Failed to import SimBrief OFP.');
       } finally {
         setIsImportingOfp(false);
       }
     },
-    [updateSettings]
+    [updateSettings, applyParsedFlight]
   );
 
   // Automatically fetch latest SimBrief OFP on app launch when a Username / Pilot ID is stored
@@ -361,63 +362,110 @@ export function App() {
     if (startupFetchedRef.current) return;
     startupFetchedRef.current = true;
     const saved = settings.simbriefUsername.trim();
-    if (saved) {
-      fetchAndLoadSimbrief(saved, false);
-    }
-  }, [settings.simbriefUsername, fetchAndLoadSimbrief]);
+    if (!saved) return;
+
+    let cancelled = false;
+    (async () => {
+      try {
+        const raw = await fetchSimbriefRaw(
+          /^\d+$/.test(saved) ? { userid: saved } : { username: saved }
+        );
+        if (cancelled) return;
+        const parsed = parseSimbriefOfp(raw, saved);
+        applyParsedFlight(parsed, false);
+      } catch (err) {
+        if (!cancelled) {
+          setImportError(err instanceof Error ? err.message : 'Failed to import SimBrief OFP.');
+        }
+      } finally {
+        if (!cancelled) {
+          setIsImportingOfp(false);
+        }
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [settings.simbriefUsername, applyParsedFlight]);
+
+  const loadWeatherFeedsForFlight = useCallback(
+    async (targetFlight: FlightPlan, src: WeatherSourceId) => {
+      const reqId = ++weatherReqIdRef.current;
+      const [orig, dest] = await Promise.all([
+        fetchWeatherAndAtis({
+          icao: targetFlight.origin.icao,
+          source: src,
+          sayIntentionsKey: settings.sayIntentionsApiKey,
+          atisRelayKey: settings.atisRelayApiKey,
+        }).catch((err: Error) => ({
+          icao: targetFlight.origin.icao,
+          source: src,
+          sourceLabel: sourceShortLabel(src),
+          status: 'fallback' as const,
+          note: `Live feed unavailable (${err.message}). Showing SimBrief OFP weather.`,
+          metar: targetFlight.origin.metarRaw,
+          taf: targetFlight.origin.tafRaw,
+          atisBroadcasts: [],
+          fetchedAt: new Date().toISOString(),
+        })),
+        fetchWeatherAndAtis({
+          icao: targetFlight.destination.icao,
+          source: src,
+          sayIntentionsKey: settings.sayIntentionsApiKey,
+          atisRelayKey: settings.atisRelayApiKey,
+        }).catch((err: Error) => ({
+          icao: targetFlight.destination.icao,
+          source: src,
+          sourceLabel: sourceShortLabel(src),
+          status: 'fallback' as const,
+          note: `Live feed unavailable (${err.message}). Showing SimBrief OFP weather.`,
+          metar: targetFlight.destination.metarRaw,
+          taf: targetFlight.destination.tafRaw,
+          atisBroadcasts: [],
+          fetchedAt: new Date().toISOString(),
+        })),
+      ]);
+      // Drop stale responses if a newer weather request was started meanwhile
+      if (reqId !== weatherReqIdRef.current) return;
+      setOriginFeed(orig);
+      setDestFeed(dest);
+    },
+    [settings.sayIntentionsApiKey, settings.atisRelayApiKey]
+  );
 
   const refreshWeatherFeeds = useCallback(
     async (targetFlight: FlightPlan, sourceOverride?: WeatherSourceId) => {
       const src = sourceOverride ?? settings.weatherSource;
       setIsLoadingWx(true);
       try {
-        const [orig, dest] = await Promise.all([
-          fetchWeatherAndAtis({
-            icao: targetFlight.origin.icao,
-            source: src,
-            sayIntentionsKey: settings.sayIntentionsApiKey,
-            atisRelayKey: settings.atisRelayApiKey,
-          }).catch((err: Error) => ({
-            icao: targetFlight.origin.icao,
-            source: src,
-            sourceLabel: sourceShortLabel(src),
-            status: 'fallback' as const,
-            note: `Live feed unavailable (${err.message}). Showing SimBrief OFP weather.`,
-            metar: targetFlight.origin.metarRaw,
-            taf: targetFlight.origin.tafRaw,
-            atisBroadcasts: [],
-            fetchedAt: new Date().toISOString(),
-          })),
-          fetchWeatherAndAtis({
-            icao: targetFlight.destination.icao,
-            source: src,
-            sayIntentionsKey: settings.sayIntentionsApiKey,
-            atisRelayKey: settings.atisRelayApiKey,
-          }).catch((err: Error) => ({
-            icao: targetFlight.destination.icao,
-            source: src,
-            sourceLabel: sourceShortLabel(src),
-            status: 'fallback' as const,
-            note: `Live feed unavailable (${err.message}). Showing SimBrief OFP weather.`,
-            metar: targetFlight.destination.metarRaw,
-            taf: targetFlight.destination.tafRaw,
-            atisBroadcasts: [],
-            fetchedAt: new Date().toISOString(),
-          })),
-        ]);
-        setOriginFeed(orig);
-        setDestFeed(dest);
+        await loadWeatherFeedsForFlight(targetFlight, src);
       } finally {
         setIsLoadingWx(false);
       }
     },
-    [settings.weatherSource, settings.sayIntentionsApiKey, settings.atisRelayApiKey]
+    [settings.weatherSource, loadWeatherFeedsForFlight]
   );
 
   useEffect(() => {
     if (!flight) return;
-    refreshWeatherFeeds(flight);
-  }, [flight?.id, settings.weatherSource]); // eslint-disable-line react-hooks/exhaustive-deps
+    let cancelled = false;
+    (async () => {
+      await Promise.resolve();
+      if (cancelled) return;
+      setIsLoadingWx(true);
+      try {
+        await loadWeatherFeedsForFlight(flight, settings.weatherSource);
+      } finally {
+        if (!cancelled) {
+          setIsLoadingWx(false);
+        }
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [flight, settings.weatherSource, loadWeatherFeedsForFlight]);
 
   const handleSimbriefImport = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -936,7 +984,7 @@ export function App() {
                 />
               )}
 
-              {section === 'weights' && <WeightsFuelView flight={flight} />}
+              {section === 'weights' && <WeightsFuelView key={flight.id} flight={flight} />}
             </>
           )}
         </main>
@@ -966,7 +1014,6 @@ export function App() {
         onUpdateSettings={updateSettings}
         secretsStatus={secretsStatus}
         onSaveSecret={handleSaveSecret}
-        simBridge={simBridge}
         updaterState={updaterState}
         onCheckUpdates={() => {
           triggerCheckForUpdates();
@@ -990,12 +1037,14 @@ export function App() {
         pendingInfo={pendingChangelog}
       />
 
-      <TutorialOverlay
-        open={tutorialOpen}
-        hasFlight={Boolean(flight)}
-        onNavigate={navigateTo}
-        onClose={handleCloseTutorial}
-      />
+      {tutorialOpen && (
+        <TutorialOverlay
+          open={true}
+          hasFlight={Boolean(flight)}
+          onNavigate={navigateTo}
+          onClose={handleCloseTutorial}
+        />
+      )}
 
       {/* Visible 5-Second Restart Countdown Dialog before Silent Auto-Update Install */}
       {updaterState?.status === 'downloaded' && (

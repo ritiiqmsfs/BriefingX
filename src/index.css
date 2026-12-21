@@ -1488,24 +1488,6 @@ textarea {
   margin-top: 3px;
 }
 
-.ls-header-right {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  flex-shrink: 0;
-}
-
-.ls-edno {
-  font-family: var(--font-mono);
-  font-size: 11px;
-  font-weight: 700;
-  color: #161b22;
-  border: 1.5px solid #161b22;
-  padding: 3px 8px;
-  letter-spacing: 0.06em;
-  background: #efeadc;
-}
-
 .ls-stamp {
   font-family: var(--font-mono);
   font-size: 10.5px;
@@ -1525,26 +1507,6 @@ textarea {
   background: rgba(185, 28, 28, 0.08);
 }
 
-.ls-meta-grid {
-  display: grid;
-  grid-template-columns: 1.2fr 0.95fr 0.95fr 0.72fr 0.72fr 1.46fr;
-  border: 1.5px solid #1e2530;
-  background: #fcfaf4;
-}
-
-.ls-meta-cell {
-  padding: 7px 9px;
-  border-right: 1px solid #c9c3b3;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
-}
-
-.ls-meta-cell:last-child {
-  border-right: none;
-}
-
 .ls-cell-k {
   font-family: var(--font-mono);
   font-size: 9px;
@@ -1562,55 +1524,6 @@ textarea {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-}
-
-.ls-load-split {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px;
-}
-
-.ls-subbox {
-  border: 1px solid #bfb8a6;
-  background: #fcfaf4;
-  padding: 10px 12px;
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-}
-
-.ls-subbox-head {
-  font-family: var(--font-mono);
-  font-size: 10px;
-  font-weight: 800;
-  letter-spacing: 0.07em;
-  color: #161b22;
-  border-bottom: 1px solid #d5cfc0;
-  padding-bottom: 4px;
-  margin-bottom: 2px;
-}
-
-.ls-kv-row {
-  display: flex;
-  justify-content: space-between;
-  align-items: baseline;
-  gap: 10px;
-  font-family: var(--font-mono);
-  font-size: 11.5px;
-  color: #2b3340;
-}
-
-.ls-kv-row strong {
-  color: #11161d;
-  font-weight: 700;
-}
-
-.ls-kv-row.total {
-  border-top: 1px solid #161b22;
-  padding-top: 5px;
-  margin-top: 2px;
-  font-weight: 700;
-  color: #11161d;
 }
 
 .ls-table-wrap {
@@ -1699,7 +1612,7 @@ textarea {
 
 .ls-summary-strip {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   border: 1px solid #bfb8a6;
   background: #f2ede0;
 }
@@ -1770,35 +1683,6 @@ textarea {
   color: #b91c1c;
 }
 
-.ls-lmc-grid {
-  display: grid;
-  grid-template-columns: 0.8fr 1.3fr 0.9fr 1fr;
-  gap: 8px;
-  font-size: 11px;
-  padding: 4px 0;
-  border-bottom: 1px solid #d5cfc0;
-}
-
-.ls-lmc-grid.head {
-  font-size: 10px;
-  font-weight: 700;
-  color: #4b5563;
-  border-bottom: 1px solid #161b22;
-}
-
-.ls-footer {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 12px;
-  flex-wrap: wrap;
-  padding-top: 8px;
-  border-top: 1px solid #cfc9b8;
-  font-family: var(--font-mono);
-  font-size: 10px;
-  color: #4b5563;
-}
-
 /* Quick FMS Copy Chips */
 .fms-copy-row {
   width: 100%;
@@ -1848,6 +1732,99 @@ textarea {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+/* ==========================================================================
+   SimBrief TLR Strip, Airport NOTAMs & Enroute Weather Profile
+   ========================================================================== */
+.tlr-strip {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 14px;
+  padding: 9px 14px;
+  background: var(--bg-inset);
+  border: 1px solid var(--line);
+  border-left: 3px solid var(--accent);
+  border-radius: var(--radius);
+}
+
+.tlr-badge {
+  font-size: var(--fs-2xs);
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--accent);
+  padding-right: 6px;
+  border-right: 1px solid var(--line);
+}
+
+.tlr-item {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+}
+
+.tlr-k {
+  font-size: var(--fs-2xs);
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  color: var(--text-3);
+  text-transform: uppercase;
+}
+
+.tlr-v {
+  font-size: var(--fs-sm);
+  font-weight: 700;
+  color: var(--text);
+}
+
+.notam-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.notam-row {
+  padding: 9px 12px;
+  background: var(--bg-inset);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.notam-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.notam-text {
+  font-size: var(--fs-xs);
+  line-height: 1.5;
+  color: var(--text);
+  word-break: break-word;
+}
+
+.enroute-strip {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 1px;
+  background: var(--line);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  overflow: hidden;
+}
+
+.enroute-cell {
+  background: var(--bg-inset);
+  padding: 9px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
 }
 
 /* ==========================================================================
@@ -2002,7 +1979,8 @@ textarea {
   .topbar-meta-chip {
     display: none;
   }
-  .proc-minima-grid {
+  .proc-minima-grid,
+  .enroute-strip {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   .split-4 {

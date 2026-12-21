@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import type { DecodedMetar, FlightPlan } from '../types/aviation';
+import { hasMetarPrecipitation } from '../engine/temEngine';
 
 interface RunwayBriefingGraphicProps {
   phase: 'departure' | 'arrival';
@@ -18,6 +19,10 @@ function getReciprocalRunway(rwy: string): string {
   const oppSide: Record<string, string> = { L: 'R', R: 'L', C: 'C' };
   const side = m[2] ? oppSide[m[2]] || '' : '';
   return `${String(num).padStart(2, '0')}${side}`;
+}
+
+function normRwy(rwy: string): string {
+  return (rwy || '').trim().toUpperCase().replace(/^0(?=\d)/, '');
 }
 
 // Authentic WMO/ICAO Meteorological Windbarb SVG centered at (cx, cy)
@@ -145,29 +150,107 @@ export function RunwayBriefingGraphic({
   const isDep = phase === 'departure';
   const airport = isDep ? flight.origin : flight.destination;
 
-  const autoWet =
-    metar.weatherPhenomena.some((w) => /Rain|Drizzle|Snow|Hail|Showers/i.test(w)) ||
-    metar.raw.includes('RA') ||
-    metar.raw.includes('SN');
+  const tlrTo = isDep ? flight.tlrTakeoff ?? null : null;
+  const tlrLdg = !isDep ? flight.tlrLanding ?? null : null;
+  const tlrMatchesRunway = isDep
+    ? Boolean(tlrTo && (!tlrTo.runway || normRwy(tlrTo.runway) === normRwy(activeRunway)))
+    : Boolean(tlrLdg && (!tlrLdg.runway || normRwy(tlrLdg.runway) === normRwy(activeRunway)));
 
-  const [surface, setSurface] = useState<SurfaceCondition>(autoWet ? 'WET' : 'DRY');
-  const [customLengthM, setCustomLengthM] = useState<number>(
-    Math.round(airport.runwayLengthFt * 0.3048)
-  );
+  const matchedTlrTo = tlrMatchesRunway ? tlrTo : null;
+  const matchedTlrLdg = tlrMatchesRunway ? tlrLdg : null;
 
-  // Sync runway length when switching demo/imported flight or phase
-  const defaultLenM = Math.round(airport.runwayLengthFt * 0.3048);
+  const autoWet = hasMetarPrecipitation(metar);
+  const initialSurface: SurfaceCondition = matchedTlrTo
+    ? matchedTlrTo.surfaceCondition
+    : matchedTlrLdg
+    ? matchedTlrLdg.surfaceCondition
+    : autoWet
+    ? 'WET'
+    : 'DRY';
+
+  const defaultLenFt =
+    matchedTlrTo?.lengthFt || matchedTlrLdg?.lengthFt || airport.runwayLengthFt;
+  const defaultLenM = Math.round(defaultLenFt * 0.3048);
+
+  const [surface, setSurface] = useState<SurfaceCondition>(initialSurface);
+  const [customLengthM, setCustomLengthM] = useState<number>(defaultLenM);
+
   const rwyLengthM = customLengthM > 600 ? customLengthM : defaultLenM;
   const rwyLengthFt = Math.round(rwyLengthM * 3.28084);
+  const userOverrodeTlr = surface !== initialSurface || Math.abs(rwyLengthM - defaultLenM) > 15;
 
   const reciprocal = getReciprocalRunway(activeRunway);
 
-  // Compute realistic Takeoff/Stop or Landing roll & safety margins
+  // Compute Takeoff/Stop or Landing roll & safety margins — preferring real SimBrief TLR when active
   const perf = useMemo(() => {
     const hw = metar.windComponents?.headwindKt ?? 0;
     const xw = metar.windComponents?.crosswindKt ?? 0;
     const gustXw = metar.windComponents?.gustCrosswindKt ?? xw;
+    const maxXwLimit = surface === 'DRY' ? 35 : surface === 'WET' ? 25 : 15;
+    const maxTwLimit = 10;
 
+    // 1) Real SimBrief Takeoff TLR when available & not manually overridden
+    if (isDep && matchedTlrTo && !userOverrodeTlr && matchedTlrTo.distanceMarginFt !== null) {
+      const marginM = Math.round(matchedTlrTo.distanceMarginFt * 0.3048);
+      const asdrM = Math.max(400, rwyLengthM - marginM);
+      const torrM = Math.max(350, Math.round(asdrM * 0.84));
+      const rollPct = Math.min(95, Math.max(16, (torrM / rwyLengthM) * 100));
+      const stopPct = Math.min(98, Math.max(rollPct + 5, (asdrM / rwyLengthM) * 100));
+
+      return {
+        source: 'tlr' as const,
+        primaryLabel: 'Takeoff Roll (TLR)',
+        primaryM: torrM,
+        secondaryLabel: 'Stop / Limit Dist (TLR)',
+        secondaryM: asdrM,
+        marginM,
+        rollPct,
+        stopPct,
+        maxXwLimit,
+        maxTwLimit,
+        xwUsed: Math.max(xw, gustXw),
+        twUsed: hw < 0 ? Math.abs(hw) : 0,
+      };
+    }
+
+    // 2) Real SimBrief Landing TLR when available & not manually overridden
+    if (
+      !isDep &&
+      matchedTlrLdg &&
+      !userOverrodeTlr &&
+      (matchedTlrLdg.factoredDistFt !== null || matchedTlrLdg.actualDistFt !== null)
+    ) {
+      const actualM = Math.round(
+        (matchedTlrLdg.actualDistFt ?? Math.round((matchedTlrLdg.factoredDistFt ?? 4500) / 1.15)) *
+          0.3048
+      );
+      const factoredM = Math.round(
+        (matchedTlrLdg.factoredDistFt ?? Math.round(actualM * 3.28084 * 1.15)) * 0.3048
+      );
+      const marginM =
+        matchedTlrLdg.distanceMarginFt !== null
+          ? Math.round(matchedTlrLdg.distanceMarginFt * 0.3048)
+          : rwyLengthM - factoredM;
+      const rollPct = Math.min(94, Math.max(16, (actualM / rwyLengthM) * 100));
+      const stopPct = Math.min(98, Math.max(rollPct + 4, (factoredM / rwyLengthM) * 100));
+
+      return {
+        source: 'tlr' as const,
+        primaryLabel: 'Actual LDR (TLR)',
+        primaryM: actualM,
+        secondaryLabel: 'Factored LDR (TLR)',
+        secondaryM: factoredM,
+        marginM,
+        rollPct,
+        stopPct,
+        maxXwLimit,
+        maxTwLimit,
+        xwUsed: Math.max(xw, gustXw),
+        twUsed: hw < 0 ? Math.abs(hw) : 0,
+      };
+    }
+
+    // 3) Fallback engineering estimator (when OFP has no TLR or pilot changed surface/length)
     const weightRatio = isDep
       ? flight.weights.maxTow > 0
         ? flight.weights.estTow / flight.weights.maxTow
@@ -176,22 +259,19 @@ export function RunwayBriefingGraphic({
       ? flight.weights.estLdw / flight.weights.maxLdw
       : 0.85;
 
-    const surfFactor =
-      surface === 'DRY' ? 1.0 : surface === 'WET' ? 1.18 : 1.42;
+    const surfFactor = surface === 'DRY' ? 1.0 : surface === 'WET' ? 1.18 : 1.42;
     const windFactor = hw >= 0 ? Math.max(0.84, 1 - hw * 0.008) : 1 + Math.abs(hw) * 0.025;
 
     if (isDep) {
-      // Takeoff ground roll (TORR) & Accelerate-Stop (ASDR) estimation for commercial jet
       const baseTorrM = 1350 + weightRatio * 720;
       const torrM = Math.round(baseTorrM * windFactor * (surface === 'DRY' ? 1 : 1.04));
       const asdrM = Math.round((baseTorrM + 360) * windFactor * surfFactor);
       const marginM = rwyLengthM - asdrM;
       const rollPct = Math.min(96, Math.max(18, (torrM / rwyLengthM) * 100));
       const stopPct = Math.min(98, Math.max(rollPct + 6, (asdrM / rwyLengthM) * 100));
-      const maxXwLimit = surface === 'DRY' ? 35 : surface === 'WET' ? 25 : 15;
-      const maxTwLimit = 10;
 
       return {
+        source: 'est' as const,
         primaryLabel: 'Est. Takeoff Roll',
         primaryM: torrM,
         secondaryLabel: 'V1 Stop Distance (ASDR)',
@@ -205,17 +285,15 @@ export function RunwayBriefingGraphic({
         twUsed: hw < 0 ? Math.abs(hw) : 0,
       };
     } else {
-      // Landing Distance Required (LDR) estimation (touchdown + rollout)
       const baseLdrM = 1100 + weightRatio * 520;
       const ldrM = Math.round(baseLdrM * windFactor * surfFactor);
-      const factoredLdrM = Math.round(ldrM * 1.15); // 15% dispatch safety margin
+      const factoredLdrM = Math.round(ldrM * 1.15);
       const marginM = rwyLengthM - factoredLdrM;
       const rollPct = Math.min(94, Math.max(18, (ldrM / rwyLengthM) * 100));
       const stopPct = Math.min(98, Math.max(rollPct + 5, (factoredLdrM / rwyLengthM) * 100));
-      const maxXwLimit = surface === 'DRY' ? 35 : surface === 'WET' ? 25 : 15;
-      const maxTwLimit = 10;
 
       return {
+        source: 'est' as const,
         primaryLabel: 'Est. Landing Roll',
         primaryM: ldrM,
         secondaryLabel: 'Factored LDR (+15%)',
@@ -229,28 +307,35 @@ export function RunwayBriefingGraphic({
         twUsed: hw < 0 ? Math.abs(hw) : 0,
       };
     }
-  }, [isDep, flight.weights, metar.windComponents, surface, rwyLengthM]);
+  }, [
+    isDep,
+    flight.weights,
+    metar.windComponents,
+    surface,
+    rwyLengthM,
+    matchedTlrTo,
+    matchedTlrLdg,
+    userOverrodeTlr,
+  ]);
 
   // Relative wind angle against active runway heading
   const relWindAngle = useMemo(() => {
-    if (
-      typeof metar.windDirDeg !== 'number' ||
-      metar.windComponents?.runwayHeading === undefined
-    ) {
+    const rwyHeading = metar.windComponents?.runwayHeading;
+    if (typeof metar.windDirDeg !== 'number' || rwyHeading === undefined) {
       return null;
     }
-    let diff = metar.windDirDeg - metar.windComponents.runwayHeading;
+    let diff = metar.windDirDeg - rwyHeading;
     while (diff > 180) diff -= 360;
     while (diff < -180) diff += 360;
     return diff;
-  }, [metar.windDirDeg, metar.windComponents?.runwayHeading]);
+  }, [metar.windDirDeg, metar.windComponents]);
 
   const marginStatus =
     perf.marginM < 250 ? 'danger' : perf.marginM < 600 ? 'warn' : 'ok';
   const xwExceeded = perf.xwUsed > perf.maxXwLimit;
   const twExceeded = perf.twUsed > perf.maxTwLimit;
 
-  // Runway geometry inside 860x210 viewBox
+  // Runway geometry inside 860x224 viewBox
   const rwyX = 56;
   const rwyW = 550;
   const rwyY = 66;
@@ -261,7 +346,7 @@ export function RunwayBriefingGraphic({
   return (
     <section className="panel">
       <div className="panel-bar">
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
           <h2 className="panel-bar-title">
             Runway Briefing & Windbarb — {airport.icao} RWY {activeRunway || '--'}
           </h2>
@@ -269,6 +354,9 @@ export function RunwayBriefingGraphic({
             {perf.marginM >= 0
               ? `+${perf.marginM.toLocaleString()} M MARGIN`
               : `${perf.marginM.toLocaleString()} M DEFICIT`}
+          </span>
+          <span className={`tag ${perf.source === 'tlr' ? 'tag-accent' : 'tag-muted'}`}>
+            {perf.source === 'tlr' ? 'SIMBRIEF TLR' : 'ESTIMATED'}
           </span>
         </div>
 
@@ -301,7 +389,88 @@ export function RunwayBriefingGraphic({
         </div>
       </div>
 
-      <div className="panel-pad" style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+      <div className="panel-pad" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+        {/* Compact SimBrief TLR V-Speeds / Config Strip (only rendered when OFP includes TLR for this runway) */}
+        {isDep && matchedTlrTo && (matchedTlrTo.v1 || matchedTlrTo.vr || matchedTlrTo.v2 || matchedTlrTo.flaps) && (
+          <div className="tlr-strip" aria-label="SimBrief Takeoff Performance TLR">
+            <span className="tlr-badge">TLR TAKEOFF</span>
+            {matchedTlrTo.v1 !== null && (
+              <span className="tlr-item">
+                <span className="tlr-k">V1</span>
+                <strong className="mono tlr-v">{matchedTlrTo.v1}</strong>
+              </span>
+            )}
+            {matchedTlrTo.vr !== null && (
+              <span className="tlr-item">
+                <span className="tlr-k">VR</span>
+                <strong className="mono tlr-v">{matchedTlrTo.vr}</strong>
+              </span>
+            )}
+            {matchedTlrTo.v2 !== null && (
+              <span className="tlr-item">
+                <span className="tlr-k">V2</span>
+                <strong className="mono tlr-v">{matchedTlrTo.v2}</strong>
+              </span>
+            )}
+            {(matchedTlrTo.thrustSetting || matchedTlrTo.flexTempC !== null) && (
+              <span className="tlr-item">
+                <span className="tlr-k">THRUST</span>
+                <strong className="mono tlr-v" style={{ color: 'var(--accent)' }}>
+                  {matchedTlrTo.flexTempC !== null
+                    ? `${matchedTlrTo.thrustSetting || 'FLEX'} ${matchedTlrTo.flexTempC}°C`
+                    : matchedTlrTo.thrustSetting}
+                </strong>
+              </span>
+            )}
+            {matchedTlrTo.flaps && (
+              <span className="tlr-item">
+                <span className="tlr-k">FLAPS</span>
+                <strong className="mono tlr-v">{matchedTlrTo.flaps}</strong>
+              </span>
+            )}
+            {matchedTlrTo.limitCode && (
+              <span className="tlr-item" style={{ marginLeft: 'auto' }}>
+                <span className="tlr-k">LIMIT</span>
+                <strong className="mono tlr-v">{matchedTlrTo.limitCode}</strong>
+              </span>
+            )}
+          </div>
+        )}
+
+        {!isDep && matchedTlrLdg && (matchedTlrLdg.vref || matchedTlrLdg.flaps || matchedTlrLdg.brakeSetting) && (
+          <div className="tlr-strip" aria-label="SimBrief Landing Performance TLR">
+            <span className="tlr-badge">TLR LANDING</span>
+            {matchedTlrLdg.vref !== null && (
+              <span className="tlr-item">
+                <span className="tlr-k">VREF</span>
+                <strong className="mono tlr-v" style={{ color: 'var(--accent)' }}>
+                  {matchedTlrLdg.vref} KT
+                </strong>
+              </span>
+            )}
+            {matchedTlrLdg.flaps && (
+              <span className="tlr-item">
+                <span className="tlr-k">FLAPS</span>
+                <strong className="mono tlr-v">{matchedTlrLdg.flaps}</strong>
+              </span>
+            )}
+            {matchedTlrLdg.brakeSetting && (
+              <span className="tlr-item">
+                <span className="tlr-k">BRAKE</span>
+                <strong className="mono tlr-v">{matchedTlrLdg.brakeSetting}</strong>
+              </span>
+            )}
+            {matchedTlrLdg.factoredDistFt !== null && (
+              <span className="tlr-item" style={{ marginLeft: 'auto' }}>
+                <span className="tlr-k">FACTORED LDR</span>
+                <strong className="mono tlr-v">
+                  {Math.round(matchedTlrLdg.factoredDistFt * 0.3048).toLocaleString()} M
+                </strong>
+              </span>
+            )}
+          </div>
+        )}
+
         {/* Precision SVG Graphical Runway + Margins + True Meteorological Windbarb */}
         <div
           style={{
