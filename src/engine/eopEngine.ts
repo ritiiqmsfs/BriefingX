@@ -125,7 +125,8 @@ export function buildDepartureEop(
 export function buildArrivalMissedApproach(
   flight: FlightPlan,
   activeRunway: string,
-  decodedAtis: DecodedAtis | null
+  decodedAtis: DecodedAtis | null,
+  customMissedAltFt?: number
 ): ArrivalMissedApproachPlan {
   const { family } = detectAircraftFamily(flight.aircraftIcao);
   const rwy = activeRunway || flight.destination.plannedRunway || 'TBD';
@@ -134,8 +135,9 @@ export function buildArrivalMissedApproach(
       ? `${decodedAtis.expectedApproaches[0]} RWY ${rwy}`
       : `ILS / RNP RWY ${rwy}`;
 
+  const defaultMaa = Math.ceil((flight.destination.elevationFt + 3000) / 500) * 500;
   const missedApproachAltFt =
-    Math.ceil((flight.destination.elevationFt + 3000) / 500) * 500;
+    customMissedAltFt && customMissedAltFt > 0 ? customMissedAltFt : defaultMaa;
   const decisionFuel = flight.fuel.alternateFuel + flight.fuel.finalReserveFuel;
   const landingWeightMargin = flight.weights.maxLdw - flight.weights.estLdw;
   const overMaxLandingWeight = landingWeightMargin < 0;

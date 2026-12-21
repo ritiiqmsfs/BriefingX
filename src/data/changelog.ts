@@ -8,9 +8,32 @@ export interface ChangelogEntry {
   }[];
 }
 
-export const APP_VERSION = '1.0.11';
+export const APP_VERSION = '1.1.0';
 
 export const APP_CHANGELOG: ChangelogEntry[] = [
+  {
+    version: '1.1.0',
+    date: '2026-12-21',
+    title: 'Structured PF / PM Airline Briefing Flow, Ops & TEM Engine & Deduplication',
+    changes: [
+      {
+        tag: 'NEW',
+        text: 'Rebuilt the Departure & Arrival Overview into an interactive 5-step PF/PM Briefing Flow with live check-off progress (0/5 → 5/5 Briefed) mirroring real Airbus & Boeing cockpit briefing sequence.',
+      },
+      {
+        tag: 'NEW',
+        text: 'Added dedicated Ops & TEM module: Departure Automation/NADP/Thrust, Taxi-Out Hotspots & Non-Standard Ops (e.g. Crossbleed, Packs Off, Anti-Ice); Arrival Landing Config (Flaps, Autobrake, Reverse Thrust, Guidance, Vacate Point, Gate/SETI); plus auto-generated flight-specific Threats & Mitigation (TEM) with custom crew threats.',
+      },
+      {
+        tag: 'NEW',
+        text: 'Added interactive Approach Type & Minima setup (ILS CAT I/II/III, RNP, LOC, VOR, Visual with DA/MDA & RVR) in Arrival Procedures, editable Missed Approach Altitude & Chart Routing in Go-Around, and Extra Fuel / Time Buffer in Departure Weather.',
+      },
+      {
+        tag: 'IMPROVED',
+        text: 'Eliminated duplicated weather alert banners, redundant ATIS fields, and repeated Loadsheet telemetry so every briefing item has one clear authoritative home.',
+      },
+    ],
+  },
   {
     version: '1.0.11',
     date: '2026-12-20',

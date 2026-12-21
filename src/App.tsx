@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ChevronDown,
+  ClipboardCheck,
   CloudRain,
   Compass,
   Download,
@@ -15,11 +16,16 @@ import {
 } from 'lucide-react';
 import type {
   AppSettings,
+  ApproachMinimaConfig,
+  ArrivalOpsPlan,
   AtisBroadcast,
+  BriefingChecklistState,
+  DepartureOpsPlan,
   FlightPlan,
   PendingChangelog,
   SecretsStatus,
   SimBridgeStatus,
+  ThreatItem,
   UpdaterState,
   WeatherAtisResult,
   WeatherSourceId,
@@ -41,10 +47,17 @@ import { decodeAtis } from './engine/atisDecoder';
 import { buildArrivalMissedApproach, buildDepartureEop } from './engine/eopEngine';
 import { decodeMetar } from './engine/metarDecoder';
 import { parseSimbriefOfp } from './engine/simbriefParser';
+import {
+  buildAutoThreats,
+  buildDefaultArrivalOps,
+  buildDefaultDepartureOps,
+  inferApproachFromAtis,
+} from './engine/temEngine';
 import { APP_VERSION } from './data/changelog';
 import { ChangelogModal } from './components/ChangelogModal';
 import { EngineOutView } from './components/EngineOutView';
 import { FlightImportModal } from './components/FlightImportModal';
+import { OpsTemView } from './components/OpsTemView';
 import { OverviewView, type NavSection } from './components/OverviewView';
 import { ProceduresView } from './components/ProceduresView';
 import { SettingsModal } from './components/SettingsModal';
@@ -150,11 +163,22 @@ export function App() {
   const [isImportingOfp, setIsImportingOfp] = useState(Boolean(settings.simbriefUsername.trim()));
   const [importError, setImportError] = useState<string | null>(null);
 
-  // Operational overrides
+  // Operational overrides & structured Departure / Arrival briefing state
   const [depRunway, setDepRunway] = useState('');
   const [arrRunway, setArrRunway] = useState('');
   const [eoAccelAgl, setEoAccelAgl] = useState(1500);
   const [customEosidNotes, setCustomEosidNotes] = useState('');
+  const [missedApproachAltFt, setMissedApproachAltFt] = useState(4000);
+  const [missedApproachRouteNotes, setMissedApproachRouteNotes] = useState('');
+  const [depOps, setDepOps] = useState<DepartureOpsPlan | null>(null);
+  const [arrOps, setArrOps] = useState<ArrivalOpsPlan | null>(null);
+  const [approachMinima, setApproachMinima] = useState<ApproachMinimaConfig | null>(null);
+  const [customThreats, setCustomThreats] = useState<ThreatItem[]>([]);
+  const [mitigatedThreats, setMitigatedThreats] = useState<Record<string, boolean>>({});
+  const [briefingChecked, setBriefingChecked] = useState<BriefingChecklistState>({
+    departure: {},
+    arrival: {},
+  });
 
   // Live weather & ATIS feeds
   const [originFeed, setOriginFeed] = useState<WeatherAtisResult | null>(null);
@@ -309,6 +333,16 @@ export function App() {
         setDepRunway(parsed.origin.plannedRunway);
         setArrRunway(parsed.destination.plannedRunway);
         setCustomEosidNotes('');
+        setMissedApproachAltFt(
+          Math.max(parsed.destination.elevationFt + 3000, Math.min(parsed.star.msaFt, 6000))
+        );
+        setMissedApproachRouteNotes('');
+        setDepOps(null);
+        setArrOps(null);
+        setApproachMinima(null);
+        setCustomThreats([]);
+        setMitigatedThreats({});
+        setBriefingChecked({ departure: {}, arrival: {} });
         if (closeModal) {
           setImportOpen(false);
           setSection('overview');
@@ -434,9 +468,68 @@ export function App() {
     [flight, depRunway, customEosidNotes, eoAccelAgl]
   );
   const arrMissed = useMemo(
-    () => (flight ? buildArrivalMissedApproach(flight, arrRunway, arrAtis) : null),
-    [flight, arrRunway, arrAtis]
+    () => (flight ? buildArrivalMissedApproach(flight, arrRunway, arrAtis, missedApproachAltFt) : null),
+    [flight, arrRunway, arrAtis, missedApproachAltFt]
   );
+
+  const effectiveApproachMinima: ApproachMinimaConfig = useMemo(() => {
+    if (approachMinima) return approachMinima;
+    return inferApproachFromAtis(arrAtis, arrMetar, flight?.destination.elevationFt ?? 0);
+  }, [approachMinima, arrAtis, arrMetar, flight?.destination.elevationFt]);
+
+  const effectiveDepOps: DepartureOpsPlan | null = useMemo(() => {
+    if (!flight) return null;
+    return depOps ?? buildDefaultDepartureOps(flight, depMetar);
+  }, [flight, depOps, depMetar]);
+
+  const effectiveArrOps: ArrivalOpsPlan | null = useMemo(() => {
+    if (!flight) return null;
+    return arrOps ?? buildDefaultArrivalOps(flight, arrMetar, effectiveApproachMinima);
+  }, [flight, arrOps, arrMetar, effectiveApproachMinima]);
+
+  const activeThreats: ThreatItem[] = useMemo(() => {
+    if (!flight || !depEop || !arrMissed) return [];
+    const auto = buildAutoThreats({
+      phase,
+      flight,
+      metar: phase === 'departure' ? depMetar : arrMetar,
+      atis: phase === 'departure' ? depAtis : arrAtis,
+      eop: depEop,
+      missed: arrMissed,
+      activeRunway: phase === 'departure' ? depRunway : arrRunway,
+    });
+    const phaseCustom = customThreats.filter((t) => t.phase === phase);
+    return [...auto, ...phaseCustom];
+  }, [flight, depEop, arrMissed, phase, depMetar, arrMetar, depAtis, arrAtis, depRunway, arrRunway, customThreats]);
+
+  const handleToggleBriefingStep = useCallback(
+    (stepKey: string) => {
+      setBriefingChecked((prev) => ({
+        ...prev,
+        [phase]: {
+          ...prev[phase],
+          [stepKey]: !prev[phase][stepKey],
+        },
+      }));
+    },
+    [phase]
+  );
+
+  const handleToggleMitigated = useCallback((id: string) => {
+    setMitigatedThreats((prev) => ({ ...prev, [id]: !prev[id] }));
+  }, []);
+
+  const handleAddCustomThreat = useCallback(
+    (item: Omit<ThreatItem, 'id' | 'phase' | 'isCustom'>) => {
+      const id = `custom-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+      setCustomThreats((prev) => [...prev, { ...item, id, phase, isCustom: true }]);
+    },
+    [phase]
+  );
+
+  const handleRemoveCustomThreat = useCallback((id: string) => {
+    setCustomThreats((prev) => prev.filter((t) => t.id !== id));
+  }, []);
 
   const navigateTo = (target: NavSection) => {
     if (!flight) return;
@@ -450,7 +543,7 @@ export function App() {
 
   return (
     <div className="bx-shell">
-      {/* Far-Left Aerospace Icon Rail */}
+      {/* Far-Left Aerospace Icon Rail — Ordered in True Cockpit Briefing Sequence */}
       <aside className="bx-rail" aria-label="Workspace Rail">
         <div className="rail-logo" title="BriefingX">
           <BriefingXEmblem />
@@ -463,10 +556,10 @@ export function App() {
             className={`rail-btn ${section === 'overview' ? 'active' : ''}`}
             onClick={() => navigateTo('overview')}
             disabled={!flight}
-            title="Flight Overview"
+            title="5-Step PF/PM Briefing Flow"
           >
             <Gauge size={19} />
-            <span className="rail-btn-label">Deck</span>
+            <span className="rail-btn-label">Brief</span>
           </button>
 
           <button
@@ -475,7 +568,7 @@ export function App() {
             className={`rail-btn ${section === 'weather' ? 'active' : ''}`}
             onClick={() => navigateTo('weather')}
             disabled={!flight}
-            title="Weather & ATIS"
+            title="Weather, ATIS & Runway Performance"
           >
             <CloudRain size={19} />
             <span className="rail-btn-label">WX</span>
@@ -487,10 +580,26 @@ export function App() {
             className={`rail-btn ${section === 'procedures' ? 'active' : ''}`}
             onClick={() => navigateTo('procedures')}
             disabled={!flight}
-            title="SID / STAR & Route"
+            title={isDep ? 'SID, Safe Altitudes & Route' : 'STAR, Approach & Minima'}
           >
             <Compass size={19} />
             <span className="rail-btn-label">{isDep ? 'SID' : 'STAR'}</span>
+          </button>
+
+          <button
+            id="nav-ops"
+            type="button"
+            className={`rail-btn ${section === 'ops' ? 'active' : ''}`}
+            onClick={() => navigateTo('ops')}
+            disabled={!flight}
+            title={
+              isDep
+                ? 'Taxi-Out, Automation, Special Ops & TEM'
+                : 'Landing Config, Rollout, Taxi-In & TEM'
+            }
+          >
+            <ClipboardCheck size={19} />
+            <span className="rail-btn-label">Ops</span>
           </button>
 
           <button
@@ -499,10 +608,10 @@ export function App() {
             className={`rail-btn ${section === 'eop' ? 'active' : ''}`}
             onClick={() => navigateTo('eop')}
             disabled={!flight}
-            title="Engine Out & Abnormal"
+            title={isDep ? 'RTO & Engine Out Procedures' : 'Missed Approach & Go-Around'}
           >
             <ShieldAlert size={19} />
-            <span className="rail-btn-label">EOP</span>
+            <span className="rail-btn-label">{isDep ? 'EOP' : 'G/A'}</span>
           </button>
 
           <button
@@ -511,7 +620,7 @@ export function App() {
             className={`rail-btn ${section === 'weights' ? 'active' : ''}`}
             onClick={() => navigateTo('weights')}
             disabled={!flight}
-            title="Loadsheet — Weights, PAX & Fuel"
+            title="Loadsheet — Paper & Cockpit MCDU / FMC CDU"
           >
             <Scale size={19} />
             <span className="rail-btn-label">Load</span>
@@ -718,7 +827,7 @@ export function App() {
             </section>
           ) : (
             <>
-              {section === 'overview' && depEop && arrMissed && (
+              {section === 'overview' && depEop && arrMissed && effectiveDepOps && effectiveArrOps && (
                 <OverviewView
                   phase={phase}
                   flight={flight}
@@ -730,6 +839,14 @@ export function App() {
                   arrAtis={arrAtis}
                   eop={depEop}
                   missed={arrMissed}
+                  depOps={effectiveDepOps}
+                  arrOps={effectiveArrOps}
+                  approachMinima={effectiveApproachMinima}
+                  missedApproachAltFt={missedApproachAltFt}
+                  threats={activeThreats}
+                  mitigatedIds={mitigatedThreats}
+                  checkedSteps={briefingChecked[phase]}
+                  onToggleStep={handleToggleBriefingStep}
                   onNavigate={navigateTo}
                 />
               )}
@@ -745,6 +862,7 @@ export function App() {
                   activeRunway={activeRunway}
                   onActiveRunwayChange={isDep ? setDepRunway : setArrRunway}
                   metar={currentMetar}
+                  destMetarPreview={arrMetar}
                   atis={isDep ? depAtis : arrAtis}
                   weatherFeed={isDep ? originFeed : destFeed}
                   tafRaw={
@@ -760,7 +878,7 @@ export function App() {
                 />
               )}
 
-              {section === 'procedures' && arrMissed && (
+              {section === 'procedures' && (
                 <ProceduresView
                   key={`${flight.id}-${phase}`}
                   phase={phase}
@@ -768,7 +886,25 @@ export function App() {
                   flight={flight}
                   activeRunway={activeRunway}
                   arrAtis={arrAtis}
-                  missed={arrMissed}
+                  approachMinima={effectiveApproachMinima}
+                  onApproachMinimaChange={setApproachMinima}
+                />
+              )}
+
+              {section === 'ops' && effectiveDepOps && effectiveArrOps && (
+                <OpsTemView
+                  phase={phase}
+                  flight={flight}
+                  activeRunway={activeRunway}
+                  depOps={effectiveDepOps}
+                  onDepOpsChange={setDepOps}
+                  arrOps={effectiveArrOps}
+                  onArrOpsChange={setArrOps}
+                  threats={activeThreats}
+                  mitigatedIds={mitigatedThreats}
+                  onToggleMitigated={handleToggleMitigated}
+                  onAddCustomThreat={handleAddCustomThreat}
+                  onRemoveCustomThreat={handleRemoveCustomThreat}
                 />
               )}
 
@@ -778,10 +914,15 @@ export function App() {
                   flight={flight}
                   eop={depEop}
                   missed={arrMissed}
+                  approachMinima={effectiveApproachMinima}
                   eoAccelAgl={eoAccelAgl}
                   onEoAccelAglChange={setEoAccelAgl}
                   customEosidNotes={customEosidNotes}
                   onCustomEosidNotesChange={setCustomEosidNotes}
+                  missedApproachAltFt={missedApproachAltFt}
+                  onMissedApproachAltChange={setMissedApproachAltFt}
+                  missedApproachRouteNotes={missedApproachRouteNotes}
+                  onMissedApproachRouteNotesChange={setMissedApproachRouteNotes}
                 />
               )}
 

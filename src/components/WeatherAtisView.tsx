@@ -21,6 +21,7 @@ interface WeatherAtisViewProps {
   activeRunway: string;
   onActiveRunwayChange: (rwy: string) => void;
   metar: DecodedMetar;
+  destMetarPreview?: DecodedMetar;
   atis: DecodedAtis | null;
   weatherFeed: WeatherAtisResult | null;
   tafRaw: string;
@@ -71,6 +72,12 @@ function flightCatTag(cat: DecodedMetar['flightCategory']): string {
   }
 }
 
+function formatBufferMin(fuelVal: number, avgFlow: number): string {
+  if (!avgFlow || avgFlow <= 0 || fuelVal <= 0) return '0 min';
+  const min = Math.round((fuelVal / avgFlow) * 60);
+  return `+${min} min`;
+}
+
 export function WeatherAtisView({
   phase,
   flight,
@@ -80,6 +87,7 @@ export function WeatherAtisView({
   activeRunway,
   onActiveRunwayChange,
   metar,
+  destMetarPreview,
   atis,
   weatherFeed,
   tafRaw,
@@ -95,6 +103,10 @@ export function WeatherAtisView({
   const [probeIcao, setProbeIcao] = useState('KJFK');
   const [probeLoading, setProbeLoading] = useState(false);
   const [probeResult, setProbeResult] = useState<WeatherAtisResult | null>(null);
+
+  const isDep = phase === 'departure';
+  const f = flight.fuel;
+  const shortUnit = f.unit === 'kgs' ? 'KG' : 'LB';
 
   const selectedTok =
     selectedTokIdx !== null && metar.tokens[selectedTokIdx]
@@ -122,12 +134,12 @@ export function WeatherAtisView({
   };
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 24 }}>
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 22 }}>
       {/* Clean Page Title Header */}
       <div className="section-head">
         <div>
           <h1 className="section-title">
-            {phase === 'departure' ? 'Departure' : 'Destination'} Weather & ATIS —{' '}
+            {isDep ? 'Weather, Runway & Fuel Buffer' : 'Destination Weather, ATIS & Runway'} —{' '}
             <span style={{ color: 'var(--accent)' }}>{icao}</span>
           </h1>
           <div className="section-sub">
@@ -164,7 +176,7 @@ export function WeatherAtisView({
           className={`subtab ${subTab === 'brief' ? 'active' : ''}`}
           onClick={() => setSubTab('brief')}
         >
-          METAR & ATIS Decoder
+          Runway, METAR & ATIS
         </button>
         <button
           type="button"
@@ -194,6 +206,53 @@ export function WeatherAtisView({
             activeRunway={activeRunway}
             metar={metar}
           />
+
+          {/* Departure Extra Fuel & Time Buffer Strip (part of Weather, Condition & Fuel briefing step) */}
+          {isDep && (
+            <div className="split-4">
+              <div className="grid-cell">
+                <span className="k-label">Extra Fuel</span>
+                <span
+                  className="k-value mono"
+                  style={{ fontSize: 16, color: f.extraFuel > 0 ? 'var(--ok)' : 'var(--text)' }}
+                >
+                  {f.extraFuel.toLocaleString()} {shortUnit}
+                </span>
+                <span className="k-note">
+                  Time buffer: {formatBufferMin(f.extraFuel, f.avgFuelFlow)}
+                </span>
+              </div>
+              <div className="grid-cell">
+                <span className="k-label">Contingency</span>
+                <span className="k-value mono" style={{ fontSize: 16 }}>
+                  {f.contingencyFuel.toLocaleString()} {shortUnit}
+                </span>
+                <span className="k-note">
+                  Route reserve ({formatBufferMin(f.contingencyFuel, f.avgFuelFlow)})
+                </span>
+              </div>
+              <div className="grid-cell">
+                <span className="k-label">Block / Min T/O</span>
+                <span className="k-value mono" style={{ fontSize: 16 }}>
+                  {f.blockFuel.toLocaleString()} {shortUnit}
+                </span>
+                <span className="k-note">
+                  Min T/O {f.minTakeoffFuel.toLocaleString()} · Taxi {f.taxiFuel}
+                </span>
+              </div>
+              <div className="grid-cell">
+                <span className="k-label">Destination WX ({flight.destination.icao})</span>
+                <span className="k-value" style={{ fontSize: 15 }}>
+                  {destMetarPreview ? destMetarPreview.flightCategory : 'OFP'}
+                </span>
+                <span className="k-note" style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                  {destMetarPreview
+                    ? `${destMetarPreview.windSummary} · QNH ${destMetarPreview.qnhHpa ?? '--'}`
+                    : 'Check Arrival phase'}
+                </span>
+              </div>
+            </div>
+          )}
 
           {/* 4-Cell Flat Weather Telemetry Band */}
           <div className="split-4">
@@ -242,21 +301,6 @@ export function WeatherAtisView({
               </span>
             </div>
           </div>
-
-          {metar.highlights.map((h, i) => (
-            <div
-              key={i}
-              className={`notice ${
-                h.level === 'warning'
-                  ? 'notice-danger'
-                  : h.level === 'caution'
-                  ? 'notice-warn'
-                  : ''
-              }`}
-            >
-              <span>{h.text}</span>
-            </div>
-          ))}
 
           {/* Interactive METAR Decoder */}
           <section className="panel">
@@ -343,7 +387,7 @@ export function WeatherAtisView({
             </div>
           </section>
 
-          {/* ATIS Broadcast Panel */}
+          {/* Streamlined ATIS Broadcast Panel (no redundant INFO repetition) */}
           <section className="panel">
             <div className="panel-bar">
               <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
@@ -363,26 +407,26 @@ export function WeatherAtisView({
               <>
                 <div
                   className="split-4"
-                  style={{ border: 'none', borderBottom: '1px solid var(--line)', borderRadius: 0 }}
+                  style={{
+                    gridTemplateColumns: 'repeat(3, minmax(0, 1fr))',
+                    border: 'none',
+                    borderBottom: '1px solid var(--line)',
+                    borderRadius: 0,
+                  }}
                 >
                   <div className="grid-cell">
-                    <span className="k-label">Information</span>
+                    <span className="k-label">ATIS Active Runways</span>
                     <span className="k-value" style={{ fontSize: 15 }}>
-                      {atis.infoLetter ? `${atis.infoLetter} (${atis.infoPhonetic})` : 'Active'}
-                    </span>
-                    <span className="k-note">{atis.obsTimeZulu || atis.source}</span>
-                  </div>
-                  <div className="grid-cell">
-                    <span className="k-label">Active Runways</span>
-                    <span className="k-value" style={{ fontSize: 15 }}>
-                      {phase === 'departure'
+                      {isDep
                         ? atis.departureRunways.join(', ') || 'See ATIS'
                         : atis.arrivalRunways.join(', ') || 'See ATIS'}
                     </span>
-                    <span className="k-note">{atis.callsign}</span>
+                    <span className="k-note">
+                      {atis.callsign} {atis.obsTimeZulu ? `· ${atis.obsTimeZulu}` : ''}
+                    </span>
                   </div>
                   <div className="grid-cell">
-                    <span className="k-label">Expected Approach</span>
+                    <span className="k-label">Expected Approach / TRL</span>
                     <span className="k-value" style={{ fontSize: 15 }}>
                       {atis.expectedApproaches.join(' / ') || 'Standard IFR'}
                     </span>
@@ -391,7 +435,7 @@ export function WeatherAtisView({
                     </span>
                   </div>
                   <div className="grid-cell">
-                    <span className="k-label">Altimeter</span>
+                    <span className="k-label">ATIS Altimeter</span>
                     <span className="k-value" style={{ fontSize: 15 }}>
                       {atis.qnhText || 'Per METAR'}
                     </span>

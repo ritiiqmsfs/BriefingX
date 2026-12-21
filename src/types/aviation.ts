@@ -305,3 +305,62 @@ export interface SecretsStatus {
   hasAtisRelayKey: boolean;
 }
 
+export type ThreatSeverity = 'high' | 'moderate' | 'info';
+
+export interface ThreatItem {
+  id: string;
+  phase: 'departure' | 'arrival';
+  category:
+    | 'WEATHER'
+    | 'WIND'
+    | 'RUNWAY'
+    | 'TERRAIN'
+    | 'WEIGHT / FUEL'
+    | 'TRAFFIC / ATC'
+    | 'SPECIAL OPS';
+  severity: ThreatSeverity;
+  threat: string;
+  mitigation: string;
+  isCustom?: boolean;
+}
+
+export interface DepartureOpsPlan {
+  automationLevel: string;
+  noiseAbatement: 'NADP 1' | 'NADP 2' | 'STANDARD';
+  thrustSetting: 'FLEX / DERATE' | 'TOGA';
+  taxiRouteHotspots: string;
+  specialProcedures: string[];
+}
+
+export type ApproachTypeId =
+  | 'ILS CAT I'
+  | 'ILS CAT II'
+  | 'ILS CAT III'
+  | 'RNP (LNAV/VNAV)'
+  | 'LOC'
+  | 'VOR'
+  | 'VISUAL';
+
+export interface ApproachMinimaConfig {
+  approachType: ApproachTypeId;
+  minimaType: 'DA' | 'MDA';
+  minimaFt: number;
+  visMinLabel: string;
+}
+
+export interface ArrivalOpsPlan {
+  flapsSetting: string;
+  autobrake: string;
+  reverseThrust: 'IDLE REV' | 'MAX REV';
+  automationGuidance: string;
+  plannedVacate: string;
+  taxiInGateHotspots: string;
+  specialProcedures: string[];
+}
+
+export interface BriefingChecklistState {
+  departure: Record<string, boolean>;
+  arrival: Record<string, boolean>;
+}
+
+

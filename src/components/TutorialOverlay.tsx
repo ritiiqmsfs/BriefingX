@@ -33,12 +33,12 @@ interface TourStep {
 const TOUR_STEPS: TourStep[] = [
   {
     id: 'welcome',
-    badge: 'STEP 1 · FLIGHT DECK LAYOUT',
+    badge: 'STEP 1 · STRUCTURED PF / PM FLOW',
     title: 'Welcome to BriefingX',
     description:
-      'BriefingX is structured like a real cockpit EFB: use the left Icon Rail to switch briefing modules and the Top Bar to toggle between Departure and Arrival.',
+      'BriefingX follows real airline Departure & Arrival Briefing SOPs — step by step from Weather & Fuel through SID/STAR, Ops & TEM, Abnormal/Go-Around, and Loadsheet.',
     bullets: [
-      'Left Icon Rail: Deck (Overview), WX (Weather & Runway), SID/STAR (Map), EOP (Abnormal), and Load (Loadsheet).',
+      'Left Icon Rail: Brief (5-Step Checklist), WX (Weather, Runway & Fuel Buffer), SID/STAR (Map & Minima), Ops (Taxi, Config & TEM), EOP/G/A (Abnormal), and Load (Paper & CDU).',
       'Top Bar: Switch Departure ↔ Arrival anytime, change your SimBrief Pilot ID, or sync a new OFP in one click.',
     ],
     targetSelector: '.bx-rail',
@@ -61,14 +61,13 @@ const TOUR_STEPS: TourStep[] = [
   },
   {
     id: 'weather',
-    badge: 'STEP 3 · WEATHER, ATIS & RUNWAY',
+    badge: 'STEP 3 · WEATHER, RUNWAY & FUEL BUFFER',
     title: 'METAR Decoder, Live ATIS & Windbarb',
     description:
-      'Get live decoded weather, runway margins, and true meteorological windbarbs for both your Departure and Arrival runways.',
+      'Review live decoded weather, runway stop margins, meteorological windbarbs, and extra fuel / time buffer for your active runway.',
     bullets: [
-      'Graphical Runway Briefing: Toggle DRY / WET / CONTAM and adjust runway length to verify takeoff/landing margins and crosswinds.',
-      'METAR Breakdown: Hover or click any METAR token for an instant plain-English explanation.',
-      '4 Live Networks: Switch seamlessly between Real World (NOAA / D-ATIS), VATSIM, IVAO, and SayIntentions.AI.',
+      'Graphical Runway Briefing: Toggle DRY / WET / CONTAM and verify takeoff/landing stop margins and crosswind components.',
+      'METAR & ATIS: Hover or click any METAR token for an instant plain-English explanation across Real World, VATSIM, IVAO, or SayIntentions.AI.',
     ],
     targetSelector: '#nav-weather',
     navSection: 'weather',
@@ -76,12 +75,12 @@ const TOUR_STEPS: TourStep[] = [
   },
   {
     id: 'procedures',
-    badge: 'STEP 4 · INTERACTIVE SID / STAR MAP',
-    title: 'Real Geographic SID & STAR Chart',
+    badge: 'STEP 4 · SID / STAR, APPROACH & MINIMA',
+    title: 'Interactive Map, Safe Altitudes & Minima',
     description:
-      'Inspect your departure SID and arrival STAR on an interactive geographic map synced directly with the Waypoints list.',
+      'Inspect your departure SID (Init Stop Alt, TA, MSA/MORA) or arrival STAR with configurable Approach Type (ILS CAT I–III / RNP / LOC) and DA/MDA Minima.',
     bullets: [
-      'Zoom & Pan smoothly (scroll wheel or + / −), toggle 10/20/30 NM DME rings, switch Clean Map / Topo terrain, or click ⤢ to expand fullscreen.',
+      'Zoom & Pan smoothly, toggle 10/20/30 NM DME rings, switch Clean Map / Topo terrain, or click ⤢ to expand fullscreen.',
       'Hover or click any waypoint on the map or in the right-hand list to inspect crossing altitudes, speeds, tracks, and distances.',
     ],
     targetSelector: '#nav-procedures',
@@ -89,17 +88,17 @@ const TOUR_STEPS: TourStep[] = [
     icon: <Compass size={18} color="var(--accent)" />,
   },
   {
-    id: 'eop-loadsheet',
-    badge: 'STEP 5 · EOP & LOADSHEET',
-    title: 'Engine Out Procedures & Cockpit Loadsheet',
+    id: 'ops-loadsheet',
+    badge: 'STEP 5 · OPS, TEM & COCKPIT LOADSHEET',
+    title: 'Taxi, Landing Config, Threats & Airbus/Boeing CDU',
     description:
-      'Brief aircraft-specific abnormal procedures and review weights & fuel in authentic airline formats.',
+      'Brief automation, taxi hotspots, landing flaps/autobrake/reverse, auto-detected TEM Threats & Mitigations, and review aircraft-specific Loadsheets.',
     bullets: [
-      'EOP / Missed Approach: Tailored Airbus, Boeing, Regional, or Turboprop RTO / OEI climb steps with configurable EO Acceleration Height.',
-      'Loadsheet: Switch between classic Loadmaster ACARS Thermal Paper (with CG/MAC Trim Envelope) and Cockpit MCDU Display (INIT B / AOC LOAD).',
+      'Ops & TEM: Auto-detected weather, wind, runway, terrain, and fuel threats with mitigations + custom crew threats.',
+      'Loadsheet: Structured IATA Loadmaster Paper with interactive LMC + auto-switching Airbus MCDU & Boeing FMC CDU with aircraft-specific CG envelopes.',
     ],
-    targetSelector: '#nav-weights',
-    navSection: 'weights',
+    targetSelector: '#nav-ops',
+    navSection: 'ops',
     icon: <Scale size={18} color="var(--accent)" />,
   },
   {
