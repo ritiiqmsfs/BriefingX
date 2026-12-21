@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import { Sparkles, X } from 'lucide-react';
 import { APP_CHANGELOG, APP_VERSION } from '../data/changelog';
 import type { PendingChangelog } from '../types/aviation';
@@ -26,6 +27,15 @@ export function ChangelogModal({
   justUpdated,
   pendingInfo,
 }: ChangelogModalProps) {
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [open, onClose]);
+
   if (!open) return null;
 
   const displayVersion = pendingInfo?.version || APP_VERSION;

@@ -72,21 +72,19 @@ export function EngineOutView({
         <div className="split-4">
           <div className="grid-cell">
             <span className="k-label">Stabilized Gate</span>
-            <span className="k-value" style={{ fontSize: 16 }}>
-              1,000 / 500 ft
-            </span>
+            <span className="k-value">1,000 / 500 ft</span>
             <span className="k-note">IMC / VMC · No-fault G/A</span>
           </div>
           <div className="grid-cell">
             <span className="k-label">Missed Approach Alt</span>
-            <span className="k-value mono" style={{ fontSize: 16, color: 'var(--accent)' }}>
+            <span className="k-value" style={{ color: 'var(--accent)' }}>
               {missedApproachAltFt.toLocaleString()} ft
             </span>
             <span className="k-note">Set in FCU / MCP on G/S</span>
           </div>
           <div className="grid-cell">
             <span className="k-label">Min Diversion Fuel</span>
-            <span className="k-value mono" style={{ fontSize: 16 }}>
+            <span className="k-value">
               {missed.decisionFuel.toLocaleString()} {shortUnit}
             </span>
             <span className="k-note">
@@ -96,8 +94,8 @@ export function EngineOutView({
           <div className="grid-cell">
             <span className="k-label">Arrival Fuel Buffer</span>
             <span
-              className="k-value mono"
-              style={{ fontSize: 16, color: holdMargin >= 0 ? 'var(--ok)' : 'var(--danger)' }}
+              className="k-value"
+              style={{ color: holdMargin >= 0 ? 'var(--ok)' : 'var(--danger)' }}
             >
               {holdMargin >= 0 ? '+' : ''}
               {holdMargin.toLocaleString()} {shortUnit}
@@ -166,8 +164,8 @@ export function EngineOutView({
         <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
           <span className="field-label">EO Accel Height</span>
           <select
-            className="select mono"
-            style={{ width: 190, padding: '6px 10px' }}
+            className="select"
+            style={{ width: 184, padding: '6px 10px', fontVariantNumeric: 'tabular-nums' }}
             value={eoAccelAgl}
             onChange={(e) => onEoAccelAglChange(Number(e.target.value))}
           >
@@ -182,12 +180,12 @@ export function EngineOutView({
       <div className="split-4" style={{ gridTemplateColumns: 'repeat(3, minmax(0, 1fr))' }}>
         <div className="grid-cell">
           <span className="k-label">EO Accel Altitude</span>
-          <span className="k-value mono">{eop.eoAccelAltFt.toLocaleString()} ft</span>
+          <span className="k-value">{eop.eoAccelAltFt.toLocaleString()} ft</span>
           <span className="k-note">MSL ({eoAccelAgl.toLocaleString()} ft AGL)</span>
         </div>
         <div className="grid-cell">
           <span className="k-label">Departure MSA</span>
-          <span className="k-value mono">{eop.msaFt.toLocaleString()} ft</span>
+          <span className="k-value">{eop.msaFt.toLocaleString()} ft</span>
           <span className="k-note">Minimum Safe Altitude</span>
         </div>
         <div className="grid-cell">

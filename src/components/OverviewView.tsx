@@ -10,7 +10,6 @@ import type {
   FlightPlan,
   ThreatItem,
 } from '../types/aviation';
-import { getAircraftWeightProfile } from '../engine/aircraftProfiles';
 
 export type NavSection = 'overview' | 'weather' | 'procedures' | 'ops' | 'eop' | 'weights';
 
@@ -129,14 +128,6 @@ export function OverviewView({
   const atis = isDep ? depAtis : arrAtis;
   const activeRwy = isDep ? depRunway : arrRunway;
   const unit = flight.weights.unit.toUpperCase();
-  const profile = getAircraftWeightProfile(flight.aircraftIcao);
-  const cduLabel =
-    profile.avionicsStyle === 'boeing_cdu'
-      ? 'Boeing FMC CDU'
-      : profile.avionicsStyle === 'airbus_mcdu'
-      ? 'Airbus MCDU'
-      : 'FMS CDU';
-
   const highThreats = threats.filter((t) => t.severity === 'high');
   const briefedThreatsCount = threats.filter((t) => mitigatedIds[t.id]).length;
   const holdMargin = flight.fuel.estLandingFuel - missed.decisionFuel;
@@ -413,7 +404,7 @@ export function OverviewView({
         </div>
       </section>
 
-      {/* Direct Loadsheet & Cockpit CDU Reference Bar (kept distinct from 5-step flight briefing) */}
+      {/* Direct Final Loadsheet & Fuel Reference Bar */}
       <button
         type="button"
         className="panel ledger-row clickable"
@@ -423,10 +414,10 @@ export function OverviewView({
         <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
           <Scale size={17} color="var(--accent)" />
           <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-            <strong style={{ fontSize: 13.5, fontWeight: 600 }}>
-              Loadsheet & {cduLabel}
+            <strong style={{ fontSize: 'var(--fs-base)', fontWeight: 600 }}>
+              Final Loadsheet & Fuel
             </strong>
-            <span style={{ fontSize: 12.5, color: 'var(--text-2)' }}>
+            <span style={{ fontSize: 'var(--fs-sm)', color: 'var(--text-2)' }}>
               {flight.weights.paxCount} PAX · ZFW {flight.weights.estZfw.toLocaleString()} · TOW{' '}
               {flight.weights.estTow.toLocaleString()} · Block {flight.fuel.blockFuel.toLocaleString()}{' '}
               {unit}
@@ -434,7 +425,7 @@ export function OverviewView({
           </div>
         </div>
         <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
-          <span className="tag tag-muted">PAPER · {cduLabel.toUpperCase()}</span>
+          <span className="tag tag-muted">LOADSHEET · CG</span>
           <ChevronRight size={17} color="var(--text-3)" />
         </div>
       </button>

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { BookOpen, Download, FileText, Lock, Moon, RefreshCw, Sun, Trash2, X } from 'lucide-react';
 import { APP_VERSION } from '../data/changelog';
 import type {
@@ -40,6 +40,15 @@ export function SettingsModal({
   const [siDraft, setSiDraft] = useState('');
   const [relayDraft, setRelayDraft] = useState('');
   const [savingKey, setSavingKey] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [open, onClose]);
 
   if (!open) return null;
 

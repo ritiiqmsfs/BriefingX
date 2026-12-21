@@ -119,10 +119,10 @@ function configureSessionSecurity() {
 
 function createWindow() {
   mainWindow = new BrowserWindow({
-    width: 1460,
-    height: 940,
-    minWidth: 1100,
-    minHeight: 720,
+    width: 1380,
+    height: 900,
+    minWidth: 860,
+    minHeight: 600,
     title: `BriefingX v${app.getVersion()} — Flight Deck EFB Briefing Suite`,
     backgroundColor: '#0c1118',
     autoHideMenuBar: true,

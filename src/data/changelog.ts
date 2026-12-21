@@ -8,9 +8,28 @@ export interface ChangelogEntry {
   }[];
 }
 
-export const APP_VERSION = '1.1.0';
+export const APP_VERSION = '1.1.1';
 
 export const APP_CHANGELOG: ChangelogEntry[] = [
+  {
+    version: '1.1.1',
+    date: '2026-12-21',
+    title: 'Overlay Z-Index Fix, Unified Typography, Lean Final Loadsheet & Multi-Screen Scaling',
+    changes: [
+      {
+        tag: 'FIXED',
+        text: 'Fixed SID/STAR Leaflet map controls and footnotes bleeding on top of the Settings, SimBrief Import, Changelog, and Tutorial overlays by isolating map stacking contexts and enforcing a strict global z-index hierarchy (plus Escape-to-close and mutually exclusive modals).',
+      },
+      {
+        tag: 'IMPROVED',
+        text: 'Removed the separate MCDU screen and streamlined the Final Loadsheet to essential operational data only (PAX/Bags/Cargo/DOW/Payload, ZFW/TOW/LDW limits, Underload, CG/Trim, compact LMC, aircraft-specific CG Envelope, Quick FMS Copy & Copy ACARS).',
+      },
+      {
+        tag: 'IMPROVED',
+        text: 'Unified typography scale and font usage (Inter for all UI chrome & KPIs; JetBrains Mono strictly for raw aviation blocks, Loadsheet & map coordinates) and improved fluid scaling across split-screen (860px), laptop, 1080p, 1440p, and 4K fullscreen displays.',
+      },
+    ],
+  },
   {
     version: '1.1.0',
     date: '2026-12-21',

@@ -38,7 +38,7 @@ const TOUR_STEPS: TourStep[] = [
     description:
       'BriefingX follows real airline Departure & Arrival Briefing SOPs — step by step from Weather & Fuel through SID/STAR, Ops & TEM, Abnormal/Go-Around, and Loadsheet.',
     bullets: [
-      'Left Icon Rail: Brief (5-Step Checklist), WX (Weather, Runway & Fuel Buffer), SID/STAR (Map & Minima), Ops (Taxi, Config & TEM), EOP/G/A (Abnormal), and Load (Paper & CDU).',
+      'Left Icon Rail: Brief (5-Step Checklist), WX (Weather, Runway & Fuel Buffer), SID/STAR (Map & Minima), Ops (Taxi, Config & TEM), EOP/G/A (Abnormal), and Load (Final Loadsheet).',
       'Top Bar: Switch Departure ↔ Arrival anytime, change your SimBrief Pilot ID, or sync a new OFP in one click.',
     ],
     targetSelector: '.bx-rail',
@@ -89,13 +89,13 @@ const TOUR_STEPS: TourStep[] = [
   },
   {
     id: 'ops-loadsheet',
-    badge: 'STEP 5 · OPS, TEM & COCKPIT LOADSHEET',
-    title: 'Taxi, Landing Config, Threats & Airbus/Boeing CDU',
+    badge: 'STEP 5 · OPS, TEM & FINAL LOADSHEET',
+    title: 'Taxi, Landing Config, Threats & Loadsheet',
     description:
-      'Brief automation, taxi hotspots, landing flaps/autobrake/reverse, auto-detected TEM Threats & Mitigations, and review aircraft-specific Loadsheets.',
+      'Brief automation, taxi hotspots, landing flaps/autobrake/reverse, auto-detected TEM Threats & Mitigations, and review your lean Final Loadsheet.',
     bullets: [
       'Ops & TEM: Auto-detected weather, wind, runway, terrain, and fuel threats with mitigations + custom crew threats.',
-      'Loadsheet: Structured IATA Loadmaster Paper with interactive LMC + auto-switching Airbus MCDU & Boeing FMC CDU with aircraft-specific CG envelopes.',
+      'Final Loadsheet: Essential PAX, ZFW/TOW/LDW limits, interactive LMC, aircraft-specific CG/MAC Envelope, and one-click FMS & ACARS copy.',
     ],
     targetSelector: '#nav-ops',
     navSection: 'ops',

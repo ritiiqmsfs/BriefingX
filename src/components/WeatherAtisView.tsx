@@ -213,8 +213,8 @@ export function WeatherAtisView({
               <div className="grid-cell">
                 <span className="k-label">Extra Fuel</span>
                 <span
-                  className="k-value mono"
-                  style={{ fontSize: 16, color: f.extraFuel > 0 ? 'var(--ok)' : 'var(--text)' }}
+                  className="k-value"
+                  style={{ color: f.extraFuel > 0 ? 'var(--ok)' : 'var(--text)' }}
                 >
                   {f.extraFuel.toLocaleString()} {shortUnit}
                 </span>
@@ -224,7 +224,7 @@ export function WeatherAtisView({
               </div>
               <div className="grid-cell">
                 <span className="k-label">Contingency</span>
-                <span className="k-value mono" style={{ fontSize: 16 }}>
+                <span className="k-value">
                   {f.contingencyFuel.toLocaleString()} {shortUnit}
                 </span>
                 <span className="k-note">
@@ -233,7 +233,7 @@ export function WeatherAtisView({
               </div>
               <div className="grid-cell">
                 <span className="k-label">Block / Min T/O</span>
-                <span className="k-value mono" style={{ fontSize: 16 }}>
+                <span className="k-value">
                   {f.blockFuel.toLocaleString()} {shortUnit}
                 </span>
                 <span className="k-note">
@@ -242,10 +242,13 @@ export function WeatherAtisView({
               </div>
               <div className="grid-cell">
                 <span className="k-label">Destination WX ({flight.destination.icao})</span>
-                <span className="k-value" style={{ fontSize: 15 }}>
+                <span className="k-value">
                   {destMetarPreview ? destMetarPreview.flightCategory : 'OFP'}
                 </span>
-                <span className="k-note" style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                <span
+                  className="k-note"
+                  style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}
+                >
                   {destMetarPreview
                     ? `${destMetarPreview.windSummary} · QNH ${destMetarPreview.qnhHpa ?? '--'}`
                     : 'Check Arrival phase'}
@@ -258,16 +261,14 @@ export function WeatherAtisView({
           <div className="split-4">
             <div className="grid-cell">
               <span className="k-label">Visibility & WX</span>
-              <span className="k-value" style={{ fontSize: 16 }}>
-                {metar.visibilitySummary}
-              </span>
+              <span className="k-value">{metar.visibilitySummary}</span>
               <span className="k-note">
                 {metar.weatherPhenomena.join(', ') || (metar.isCavok ? 'CAVOK' : 'No sig WX')}
               </span>
             </div>
             <div className="grid-cell">
               <span className="k-label">Clouds & Ceiling</span>
-              <span className="k-value" style={{ fontSize: 16 }}>
+              <span className="k-value">
                 {metar.ceilingFt !== null
                   ? `${metar.ceilingFt.toLocaleString()} ft`
                   : metar.isCavok
@@ -282,7 +283,7 @@ export function WeatherAtisView({
             </div>
             <div className="grid-cell">
               <span className="k-label">Pressure</span>
-              <span className="k-value" style={{ fontSize: 16 }}>
+              <span className="k-value">
                 {metar.qnhHpa ? `QNH ${metar.qnhHpa}` : '----'}
               </span>
               <span className="k-note">
@@ -291,7 +292,7 @@ export function WeatherAtisView({
             </div>
             <div className="grid-cell">
               <span className="k-label">OAT / Dewpoint</span>
-              <span className="k-value" style={{ fontSize: 16 }}>
+              <span className="k-value">
                 {metar.temperatureC !== null
                   ? `${metar.temperatureC}° / ${metar.dewpointC ?? '--'}°C`
                   : '-- / --'}

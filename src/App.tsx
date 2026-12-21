@@ -620,7 +620,7 @@ export function App() {
             className={`rail-btn ${section === 'weights' ? 'active' : ''}`}
             onClick={() => navigateTo('weights')}
             disabled={!flight}
-            title="Loadsheet — Paper & Cockpit MCDU / FMC CDU"
+            title="Final Loadsheet — Weights, Balance & Fuel"
           >
             <Scale size={19} />
             <span className="rail-btn-label">Load</span>
@@ -647,7 +647,12 @@ export function App() {
             type="button"
             className="rail-btn"
             style={{ height: 44 }}
-            onClick={() => setSettingsOpen(true)}
+            onClick={() => {
+              setImportOpen(false);
+              setChangelogOpen(false);
+              setTutorialOpen(false);
+              setSettingsOpen(true);
+            }}
             title="Settings & Auto-Updates"
             aria-label="Open Settings"
           >
@@ -666,7 +671,12 @@ export function App() {
               id="open-import-btn"
               type="button"
               className="flight-trigger"
-              onClick={() => setImportOpen(true)}
+              onClick={() => {
+                setSettingsOpen(false);
+                setChangelogOpen(false);
+                setTutorialOpen(false);
+                setImportOpen(true);
+              }}
               title="Change SimBrief Username / Pilot ID"
             >
               {flight ? (
