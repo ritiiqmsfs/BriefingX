@@ -124,6 +124,7 @@ function createWindow() {
     minWidth: 860,
     minHeight: 600,
     title: `BriefingX v${app.getVersion()} — Flight Deck EFB Briefing Suite`,
+    icon: path.join(__dirname, '../build/icon.png'),
     backgroundColor: '#0c1118',
     autoHideMenuBar: true,
     webPreferences: {

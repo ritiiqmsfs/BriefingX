@@ -29,11 +29,14 @@
     "productName": "BriefingX",
     "artifactName": "${productName}-Setup-${version}-${arch}.${ext}",
     "directories": {
-      "output": "release"
+      "output": "release",
+      "buildResources": "build"
     },
     "files": [
       "dist/**/*",
       "electron/**/*",
+      "build/icon.png",
+      "build/icon.ico",
       "package.json"
     ],
     "publish": [
@@ -45,6 +48,7 @@
       }
     ],
     "win": {
+      "icon": "build/icon.ico",
       "target": [
         {
           "target": "nsis",
@@ -58,12 +62,16 @@
     "nsis": {
       "oneClick": true,
       "perMachine": false,
+      "installerIcon": "build/icon.ico",
+      "uninstallerIcon": "build/icon.ico",
+      "installerHeaderIcon": "build/icon.ico",
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
       "shortcutName": "BriefingX",
       "deleteAppDataOnUninstall": false
     },
     "mac": {
+      "icon": "build/icon.png",
       "target": [
         "dmg",
         "zip"
@@ -71,6 +79,7 @@
       "category": "public.app-category.utilities"
     },
     "linux": {
+      "icon": "build/icon.png",
       "target": [
         "AppImage"
       ]

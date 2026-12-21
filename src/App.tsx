@@ -141,10 +141,13 @@ function sourceShortLabel(src: WeatherSourceId): string {
 
 function BriefingXEmblem() {
   return (
-    <svg width="26" height="26" viewBox="0 0 32 32" fill="none" aria-hidden="true">
-      <path d="M4 21L16 5L28 21H22.2L16 12.6L9.8 21H4Z" fill="currentColor" />
-      <path d="M11.5 25L16 19L20.5 25H11.5Z" fill="currentColor" opacity="0.55" />
-    </svg>
+    <img
+      src="./icon.png"
+      alt="BriefingX"
+      width={36}
+      height={36}
+      style={{ display: 'block', borderRadius: 8 }}
+    />
   );
 }
 

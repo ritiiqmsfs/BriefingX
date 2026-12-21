@@ -1,10 +1,15 @@
-# BriefingX
-
-**Structured Flight Deck Departure & Arrival Briefing Suite for MSFS 2024 and X-Plane 12.**
+<div align="center">
+  <img src="assets/briefingx-logo.png" alt="BriefingX Logo" width="120" height="120" />
+  <h1>BriefingX</h1>
+  <p><strong>Structured Flight Deck Departure &amp; Arrival Briefing Suite for MSFS 2024 and X-Plane 12.</strong></p>
+  <p>
+    <a href="https://github.com/ritiiqmsfs/BriefingX/releases/latest">
+      <img src="https://img.shields.io/github/v/release/ritiiqmsfs/BriefingX?label=Download&color=00c4d4" alt="Latest Release" />
+    </a>
+  </p>
+</div>
 
 BriefingX turns your active **SimBrief OFP** into a clean, airline-style **5-Step PF/PM Departure & Arrival Briefing** — built for desktop flight simulation without clutter.
-
-[![Latest Release](https://img.shields.io/github/v/release/ritiiqmsfs/BriefingX?label=Download&color=00c4d4)](https://github.com/ritiiqmsfs/BriefingX/releases/latest)
 
 ---
 
