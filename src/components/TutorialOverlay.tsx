@@ -61,13 +61,13 @@ const TOUR_STEPS: TourStep[] = [
   },
   {
     id: 'weather',
-    badge: 'STEP 3 · WEATHER, RUNWAY & FUEL BUFFER',
-    title: 'METAR Decoder, Live ATIS & Windbarb',
+    badge: 'STEP 3 · WEATHER, RUNWAY & NOTAMS',
+    title: 'SimBrief TLR, METAR, Live ATIS & NOTAMs',
     description:
-      'Review live decoded weather, runway stop margins, meteorological windbarbs, and extra fuel / time buffer for your active runway.',
+      'Review live decoded weather, real SimBrief TLR runway performance, meteorological windbarbs, extra fuel buffer, and airport NOTAMs.',
     bullets: [
-      'Graphical Runway Briefing: Toggle DRY / WET / CONTAM and verify takeoff/landing stop margins and crosswind components.',
-      'METAR & ATIS: Hover or click any METAR token for an instant plain-English explanation across Real World, VATSIM, IVAO, or SayIntentions.AI.',
+      'Runway Briefing & TLR: Reads SimBrief V1/VR/V2, FLEX, VREF, flaps, autobrake & stop margins automatically (SIMBRIEF TLR vs. ESTIMATED), with DRY/WET/CONTAM & windbarb.',
+      'METAR, ATIS & NOTAMs: Click any METAR token for a plain-English decode across Real World, VATSIM, IVAO, or SayIntentions.AI, plus collapsible Airport NOTAMs & Dispatch Remarks.',
     ],
     targetSelector: '#nav-weather',
     navSection: 'weather',
@@ -75,13 +75,13 @@ const TOUR_STEPS: TourStep[] = [
   },
   {
     id: 'procedures',
-    badge: 'STEP 4 · SID / STAR, APPROACH & MINIMA',
-    title: 'Interactive Map, Safe Altitudes & Minima',
+    badge: 'STEP 4 · SID / STAR, MINIMA & ENROUTE',
+    title: 'Interactive Map, Safe Altitudes & Enroute Profile',
     description:
-      'Inspect your departure SID (Init Stop Alt, TA, MSA/MORA) or arrival STAR with configurable Approach Type (ILS CAT I–III / RNP / LOC) and DA/MDA Minima.',
+      'Inspect your departure SID (Init Stop Alt, TA, MSA/MORA) or arrival STAR with Approach Minima (ILS CAT I–III / RNP / LOC) and your Enroute Profile.',
     bullets: [
       'Zoom & Pan smoothly, toggle 10/20/30 NM DME rings, switch Clean Map / Topo terrain, or click ⤢ to expand fullscreen.',
-      'Hover or click any waypoint on the map or in the right-hand list to inspect crossing altitudes, speeds, tracks, and distances.',
+      'Hover or click any waypoint for crossing altitudes, speeds, tracks & distances, and check Avg Wind, ISA Dev, Tropopause & Step Climbs under Filed Route.',
     ],
     targetSelector: '#nav-procedures',
     navSection: 'procedures',
@@ -94,7 +94,7 @@ const TOUR_STEPS: TourStep[] = [
     description:
       'Brief automation, taxi hotspots, landing flaps/autobrake/reverse, auto-detected TEM Threats & Mitigations, and review your lean Final Loadsheet.',
     bullets: [
-      'Ops & TEM: Auto-detected weather, wind, runway, terrain, and fuel threats with mitigations + custom crew threats.',
+      'Ops & TEM: Auto-detected weather, wind, runway, terrain, fuel & critical NOTAM threats with mitigations + custom crew threats.',
       'Final Loadsheet: Essential PAX, ZFW/TOW/LDW limits, interactive LMC, aircraft-specific CG/MAC Envelope, and one-click FMS & ACARS copy.',
     ],
     targetSelector: '#nav-ops',

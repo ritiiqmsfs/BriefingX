@@ -78,7 +78,7 @@ export function ChangelogModal({
                 ? pendingInfo?.previousVersion && pendingInfo.previousVersion !== displayVersion
                   ? `Automatically updated from v${pendingInfo.previousVersion} to v${displayVersion}. Here is what changed:`
                   : `BriefingX restarted with the latest release. Here is what changed:`
-                : 'Recent updates and improvements across BriefingX releases'}
+                : 'Release notes for BriefingX'}
             </div>
           </div>
           <button
