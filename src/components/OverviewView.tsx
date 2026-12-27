@@ -1,4 +1,5 @@
-import { Check, ChevronRight, Scale, ShieldAlert } from 'lucide-react';
+import { useMemo, useState } from 'react';
+import { Check, ChevronRight, Copy, Scale, ShieldAlert } from 'lucide-react';
 import type {
   ApproachMinimaConfig,
   ArrivalMissedApproachPlan,
@@ -10,6 +11,11 @@ import type {
   FlightPlan,
   ThreatItem,
 } from '../types/aviation';
+import { copyTextToClipboard } from '../engine/apiClient';
+import {
+  buildDetailedBriefing,
+  formatDetailedBriefingAsText,
+} from '../engine/detailedBriefingBuilder';
 
 export type NavSection = 'overview' | 'weather' | 'procedures' | 'ops' | 'eop' | 'weights';
 
@@ -28,6 +34,7 @@ interface OverviewViewProps {
   arrOps: ArrivalOpsPlan;
   approachMinima: ApproachMinimaConfig;
   missedApproachAltFt: number;
+  missedApproachRouteNotes: string;
   threats: ThreatItem[];
   mitigatedIds: Record<string, boolean>;
   checkedSteps: Record<string, boolean>;
@@ -117,12 +124,16 @@ export function OverviewView({
   arrOps,
   approachMinima,
   missedApproachAltFt,
+  missedApproachRouteNotes,
   threats,
   mitigatedIds,
   checkedSteps,
   onToggleStep,
   onNavigate,
 }: OverviewViewProps) {
+  const [briefTab, setBriefTab] = useState<'flow' | 'detailed'>('flow');
+  const [copiedBrief, setCopiedBrief] = useState(false);
+
   const isDep = phase === 'departure';
   const metar = isDep ? depMetar : arrMetar;
   const atis = isDep ? depAtis : arrAtis;
@@ -131,6 +142,57 @@ export function OverviewView({
   const highThreats = threats.filter((t) => t.severity === 'high');
   const briefedThreatsCount = threats.filter((t) => mitigatedIds[t.id]).length;
   const holdMargin = flight.fuel.estLandingFuel - missed.decisionFuel;
+
+  const detailedSections = useMemo(
+    () =>
+      buildDetailedBriefing({
+        phase,
+        flight,
+        depRunway,
+        arrRunway,
+        depMetar,
+        arrMetar,
+        depAtis,
+        arrAtis,
+        eop,
+        missed,
+        depOps,
+        arrOps,
+        approachMinima,
+        missedApproachAltFt,
+        missedApproachRouteNotes,
+        threats,
+        mitigatedIds,
+      }),
+    [
+      phase,
+      flight,
+      depRunway,
+      arrRunway,
+      depMetar,
+      arrMetar,
+      depAtis,
+      arrAtis,
+      eop,
+      missed,
+      depOps,
+      arrOps,
+      approachMinima,
+      missedApproachAltFt,
+      missedApproachRouteNotes,
+      threats,
+      mitigatedIds,
+    ]
+  );
+
+  const handleCopyBriefing = async () => {
+    const text = formatDetailedBriefingAsText(phase, flight, detailedSections);
+    const ok = await copyTextToClipboard(text);
+    if (ok) {
+      setCopiedBrief(true);
+      window.setTimeout(() => setCopiedBrief(false), 2200);
+    }
+  };
 
   const catBadgeTone: BriefingFlowItem['badgeTone'] =
     metar.flightCategory === 'VFR'
@@ -327,8 +389,46 @@ export function OverviewView({
         </div>
       </section>
 
+      {/* Sub-Tabs: Briefing Flow (5-step index) | Detailed Briefing (Full PF/PM Aviation English Bullets) */}
+      <div className="brief-subtab-bar">
+        <div className="subtabs" role="tablist" aria-label="Briefing View Mode">
+          <button
+            id="brief-tab-flow"
+            type="button"
+            role="tab"
+            aria-selected={briefTab === 'flow'}
+            className={`subtab ${briefTab === 'flow' ? 'active' : ''}`}
+            onClick={() => setBriefTab('flow')}
+          >
+            Briefing Flow
+          </button>
+          <button
+            id="brief-tab-detailed"
+            type="button"
+            role="tab"
+            aria-selected={briefTab === 'detailed'}
+            className={`subtab ${briefTab === 'detailed' ? 'active' : ''}`}
+            onClick={() => setBriefTab('detailed')}
+          >
+            Detailed Briefing
+          </button>
+        </div>
+
+        {briefTab === 'detailed' && (
+          <button
+            id="btn-copy-briefing"
+            type="button"
+            className="btn btn-sm"
+            onClick={handleCopyBriefing}
+          >
+            {copiedBrief ? <Check size={13} color="var(--ok)" /> : <Copy size={13} />}
+            {copiedBrief ? 'Copied Briefing' : 'Copy Briefing'}
+          </button>
+        )}
+      </div>
+
       {/* High-Priority Active Threat Banner (links straight to Ops & TEM, zero repetition) */}
-      {highThreats.length > 0 && (
+      {highThreats.length > 0 && briefTab === 'flow' && (
         <div className="notice notice-danger" style={{ alignItems: 'center' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
             <ShieldAlert size={16} color="var(--danger)" style={{ flexShrink: 0 }} />
@@ -347,88 +447,161 @@ export function OverviewView({
         </div>
       )}
 
-      {/* Structured 5-Step Airline Briefing Sequence with Check-Off */}
-      <section className="panel">
-        <div className="panel-bar">
-          <h2 className="panel-bar-title">
-            {isDep ? 'Departure Briefing Flow' : 'Arrival Briefing Flow'}
-          </h2>
-          <span className="k-label">Tick each item once briefed · Click row to open</span>
-        </div>
+      {briefTab === 'flow' ? (
+        <>
+          {/* Structured 5-Step Airline Briefing Sequence with Check-Off */}
+          <section className="panel">
+            <div className="panel-bar">
+              <h2 className="panel-bar-title">
+                {isDep ? 'Departure Briefing Flow' : 'Arrival Briefing Flow'}
+              </h2>
+              <span className="k-label">Tick each item once briefed · Click row to open</span>
+            </div>
 
-        <div className="ledger" style={{ borderTop: 'none' }}>
-          {steps.map((step) => {
-            const done = Boolean(checkedSteps[step.key]);
-            return (
-              <div
-                key={step.key}
-                className={`brief-step-row ${done ? 'is-done' : ''}`}
-              >
-                <button
-                  type="button"
-                  className={`brief-check ${done ? 'checked' : ''}`}
-                  onClick={() => onToggleStep(step.key)}
-                  aria-label={`Mark step ${step.idx} briefed`}
-                  title={done ? 'Marked Briefed' : 'Mark Briefed'}
-                >
-                  {done && <Check size={13} strokeWidth={3} />}
-                </button>
-
-                <button
-                  type="button"
-                  className="brief-step-main"
-                  onClick={() => onNavigate(step.target)}
-                >
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: 3, minWidth: 0 }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-                      <span className="checklist-idx">{step.idx}</span>
-                      <strong style={{ fontSize: 14.5, fontWeight: 600 }}>{step.title}</strong>
-                      <span className={`tag ${step.badgeTone}`}>{step.badge}</span>
-                    </div>
-                    <span
-                      style={{
-                        fontSize: 13,
-                        color: 'var(--text-2)',
-                        paddingLeft: 34,
-                        textAlign: 'left',
-                      }}
+            <div className="ledger" style={{ borderTop: 'none' }}>
+              {steps.map((step) => {
+                const done = Boolean(checkedSteps[step.key]);
+                return (
+                  <div
+                    key={step.key}
+                    className={`brief-step-row ${done ? 'is-done' : ''}`}
+                  >
+                    <button
+                      type="button"
+                      className={`brief-check ${done ? 'checked' : ''}`}
+                      onClick={() => onToggleStep(step.key)}
+                      aria-label={`Mark step ${step.idx} briefed`}
+                      title={done ? 'Marked Briefed' : 'Mark Briefed'}
                     >
-                      {step.summary}
-                    </span>
+                      {done && <Check size={13} strokeWidth={3} />}
+                    </button>
+
+                    <button
+                      type="button"
+                      className="brief-step-main"
+                      onClick={() => onNavigate(step.target)}
+                    >
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: 3, minWidth: 0 }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                          <span className="checklist-idx">{step.idx}</span>
+                          <strong style={{ fontSize: 14.5, fontWeight: 600 }}>{step.title}</strong>
+                          <span className={`tag ${step.badgeTone}`}>{step.badge}</span>
+                        </div>
+                        <span
+                          style={{
+                            fontSize: 13,
+                            color: 'var(--text-2)',
+                            paddingLeft: 34,
+                            textAlign: 'left',
+                          }}
+                        >
+                          {step.summary}
+                        </span>
+                      </div>
+                      <ChevronRight size={17} color="var(--text-3)" style={{ flexShrink: 0 }} />
+                    </button>
                   </div>
-                  <ChevronRight size={17} color="var(--text-3)" style={{ flexShrink: 0 }} />
-                </button>
+                );
+              })}
+            </div>
+          </section>
+
+          {/* Direct Final Loadsheet & Fuel Reference Bar */}
+          <button
+            type="button"
+            className="panel ledger-row clickable"
+            style={{ borderRadius: 'var(--radius)', padding: '13px 18px' }}
+            onClick={() => onNavigate('weights')}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+              <Scale size={17} color="var(--accent)" />
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+                <strong style={{ fontSize: 'var(--fs-base)', fontWeight: 600 }}>
+                  Final Loadsheet & Fuel
+                </strong>
+                <span style={{ fontSize: 'var(--fs-sm)', color: 'var(--text-2)' }}>
+                  {flight.weights.paxCount} PAX · ZFW {flight.weights.estZfw.toLocaleString()} · TOW{' '}
+                  {flight.weights.estTow.toLocaleString()} · Block {flight.fuel.blockFuel.toLocaleString()}{' '}
+                  {unit}
+                </span>
               </div>
+            </div>
+            <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+              <span className="tag tag-muted">LOADSHEET · CG</span>
+              <ChevronRight size={17} color="var(--text-3)" />
+            </div>
+          </button>
+        </>
+      ) : (
+        /* Detailed Briefing: Complete 5-Section Aviation English PF/PM Bullet Sheet */
+        <div className="brief-detail-stack" aria-label="Detailed PF PM Briefing">
+          {detailedSections.map((sec) => {
+            const done = Boolean(checkedSteps[sec.stepKey]);
+            return (
+              <section
+                key={sec.stepKey}
+                className={`panel brief-detail-card ${done ? 'is-done' : ''}`}
+              >
+                <div className="panel-bar" style={{ padding: '11px 16px' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
+                    <button
+                      type="button"
+                      className={`brief-check ${done ? 'checked' : ''}`}
+                      onClick={() => onToggleStep(sec.stepKey)}
+                      aria-label={`Mark ${sec.idx} briefed`}
+                      title={done ? 'Marked Briefed' : 'Mark Briefed'}
+                    >
+                      {done && <Check size={13} strokeWidth={3} />}
+                    </button>
+                    <span className="checklist-idx" style={{ paddingTop: 0 }}>
+                      {sec.idx}
+                    </span>
+                    <h2 className="panel-bar-title" style={{ textTransform: 'none', fontSize: 'var(--fs-md)', letterSpacing: '-0.01em' }}>
+                      {sec.title}
+                    </h2>
+                  </div>
+
+                  <button
+                    type="button"
+                    className="btn btn-ghost btn-sm"
+                    onClick={() => onNavigate(sec.target)}
+                  >
+                    {sec.targetLabel}
+                    <ChevronRight size={14} />
+                  </button>
+                </div>
+
+                {/* Key Telemetry Chip Strip */}
+                <div className="brief-chip-strip">
+                  {sec.chips.map((chip) => (
+                    <div key={`${sec.stepKey}-${chip.label}`} className="brief-chip">
+                      <span className="brief-chip-k">{chip.label}</span>
+                      <strong
+                        className={`brief-chip-v ${chip.tone ? `tone-${chip.tone}` : ''}`}
+                      >
+                        {chip.value}
+                      </strong>
+                    </div>
+                  ))}
+                </div>
+
+                {/* Scannable Aviation English Bullet List */}
+                <ul className="brief-bullet-list">
+                  {sec.bullets.map((bullet, idx) => (
+                    <li
+                      key={`${sec.stepKey}-b-${idx}`}
+                      className={`brief-bullet-row ${bullet.tone ? `tone-${bullet.tone}` : ''}`}
+                    >
+                      <span className="brief-bullet-k">{bullet.label}</span>
+                      <span className="brief-bullet-v">{bullet.text}</span>
+                    </li>
+                  ))}
+                </ul>
+              </section>
             );
           })}
         </div>
-      </section>
-
-      {/* Direct Final Loadsheet & Fuel Reference Bar */}
-      <button
-        type="button"
-        className="panel ledger-row clickable"
-        style={{ borderRadius: 'var(--radius)', padding: '13px 18px' }}
-        onClick={() => onNavigate('weights')}
-      >
-        <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-          <Scale size={17} color="var(--accent)" />
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-            <strong style={{ fontSize: 'var(--fs-base)', fontWeight: 600 }}>
-              Final Loadsheet & Fuel
-            </strong>
-            <span style={{ fontSize: 'var(--fs-sm)', color: 'var(--text-2)' }}>
-              {flight.weights.paxCount} PAX · ZFW {flight.weights.estZfw.toLocaleString()} · TOW{' '}
-              {flight.weights.estTow.toLocaleString()} · Block {flight.fuel.blockFuel.toLocaleString()}{' '}
-              {unit}
-            </span>
-          </div>
-        </div>
-        <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
-          <span className="tag tag-muted">LOADSHEET · CG</span>
-          <ChevronRight size={17} color="var(--text-3)" />
-        </div>
-      </button>
+      )}
     </div>
   );
 }

@@ -38,7 +38,7 @@ const TOUR_STEPS: TourStep[] = [
     description:
       'BriefingX follows real airline Departure & Arrival Briefing SOPs — step by step from Weather & Fuel through SID/STAR, Ops & TEM, Abnormal/Go-Around, and Loadsheet.',
     bullets: [
-      'Left Icon Rail: Brief (5-Step Checklist), WX (Weather, Runway & Fuel Buffer), SID/STAR (Map & Minima), Ops (Taxi, Config & TEM), EOP/G/A (Abnormal), and Load (Final Loadsheet).',
+      'Left Icon Rail: Brief (5-Step Flow & Detailed Briefing), WX (Weather, TLR, Runway & NOTAMs), SID/STAR (Map, Minima & Enroute), Ops (Taxi, Config & TEM), EOP/G/A (Abnormal), and Load (Final Loadsheet).',
       'Top Bar: Switch Departure ↔ Arrival anytime, change your SimBrief Pilot ID, or sync a new OFP in one click.',
     ],
     targetSelector: '.bx-rail',

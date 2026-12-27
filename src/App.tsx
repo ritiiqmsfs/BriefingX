@@ -904,6 +904,7 @@ export function App() {
                   arrOps={effectiveArrOps}
                   approachMinima={effectiveApproachMinima}
                   missedApproachAltFt={missedApproachAltFt}
+                  missedApproachRouteNotes={missedApproachRouteNotes}
                   threats={activeThreats}
                   mitigatedIds={mitigatedThreats}
                   checkedSteps={briefingChecked[phase]}

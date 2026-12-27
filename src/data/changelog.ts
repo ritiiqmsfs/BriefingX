@@ -8,9 +8,28 @@ export interface ChangelogEntry {
   }[];
 }
 
-export const APP_VERSION = '1.0.0';
+export const APP_VERSION = '1.0.1';
 
 export const APP_CHANGELOG: ChangelogEntry[] = [
+  {
+    version: '1.0.1',
+    date: '2026-12-27',
+    title: 'Detailed PF / PM Briefing View & One-Click Briefing Copy',
+    changes: [
+      {
+        tag: 'NEW',
+        text: 'Added a Detailed Briefing sub-tab inside Brief presenting all 5 Departure & Arrival briefing sections on one scannable page with concise Aviation English bullet points, live telemetry chips (SimBrief TLR, METAR/ATIS, SID/STAR constraints, Enroute profile, Ops, EOP/Missed Approach, NOTAMs & TEM), and synced check-off progress.',
+      },
+      {
+        tag: 'NEW',
+        text: 'Added a one-click Copy Briefing button to copy the complete structured PF/PM briefing as clean plaintext for kneeboards, notes, or shared-cockpit sessions.',
+      },
+      {
+        tag: 'FIXED',
+        text: 'Fixed SimBrief Landing TLR parsing when an OFP includes only a wet-runway distance block (distance_wet) without a dry block.',
+      },
+    ],
+  },
   {
     version: '1.0.0',
     date: '2026-12-21',

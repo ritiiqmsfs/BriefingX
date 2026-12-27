@@ -215,7 +215,13 @@ function parseTlrLanding(
   const runways = asArray(landing.runway);
   const distanceDry = asObj(landing.distance_dry);
   const distanceWet = asObj(landing.distance_wet);
-  if (runways.length === 0 && Object.keys(distanceDry).length === 0) return null;
+  if (
+    runways.length === 0 &&
+    Object.keys(distanceDry).length === 0 &&
+    Object.keys(distanceWet).length === 0
+  ) {
+    return null;
+  }
 
   const cleanPlan = plannedRunway.trim().toUpperCase();
   const chosen =

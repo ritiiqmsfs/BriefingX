@@ -1961,6 +1961,149 @@ textarea {
 }
 
 /* ==========================================================================
+   Detailed Briefing Sub-Tab, Telemetry Chips & Aviation English Bullet Rows
+   ========================================================================== */
+.brief-subtab-bar {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  border-bottom: 1px solid var(--line);
+}
+
+.brief-subtab-bar .subtabs {
+  border-bottom: none;
+}
+
+.brief-subtab-bar .btn {
+  margin-bottom: 6px;
+}
+
+.brief-detail-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.brief-detail-card.is-done {
+  border-color: rgba(34, 197, 94, 0.42);
+}
+
+.brief-chip-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1px;
+  background: var(--line);
+  border-bottom: 1px solid var(--line);
+}
+
+.brief-chip {
+  flex: 1 1 135px;
+  min-width: 118px;
+  background: var(--bg-inset);
+  padding: 8px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.brief-chip-k {
+  font-size: var(--fs-2xs);
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--text-3);
+}
+
+.brief-chip-v {
+  font-size: var(--fs-sm);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+}
+
+.brief-chip-v.tone-accent {
+  color: var(--accent);
+}
+
+.brief-chip-v.tone-ok {
+  color: var(--ok);
+}
+
+.brief-chip-v.tone-warn {
+  color: var(--warn);
+}
+
+.brief-chip-v.tone-danger {
+  color: var(--danger);
+}
+
+.brief-bullet-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.brief-bullet-row {
+  display: grid;
+  grid-template-columns: 132px minmax(0, 1fr);
+  gap: 12px;
+  padding: 10px 18px;
+  border-bottom: 1px solid var(--line);
+  border-left: 3px solid transparent;
+  font-size: var(--fs-sm);
+  line-height: 1.5;
+  align-items: baseline;
+}
+
+.brief-bullet-row:last-child {
+  border-bottom: none;
+}
+
+.brief-bullet-row.tone-warn {
+  border-left-color: var(--warn);
+  background: rgba(245, 158, 11, 0.05);
+}
+
+.brief-bullet-row.tone-danger {
+  border-left-color: var(--danger);
+  background: rgba(244, 63, 94, 0.06);
+}
+
+.brief-bullet-row.tone-ok {
+  border-left-color: var(--ok);
+}
+
+.brief-bullet-k {
+  font-size: var(--fs-xs);
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-2);
+}
+
+.brief-bullet-row.tone-danger .brief-bullet-k {
+  color: var(--danger);
+}
+
+.brief-bullet-row.tone-warn .brief-bullet-k {
+  color: var(--warn);
+}
+
+.brief-bullet-row.tone-ok .brief-bullet-k {
+  color: var(--ok);
+}
+
+.brief-bullet-v {
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+  word-break: break-word;
+}
+
+/* ==========================================================================
    Multi-Resolution Responsive Scaling (Split-Screen, Laptop, 1080p, 1440p, 4K)
    ========================================================================== */
 @media (min-width: 1800px) {
@@ -2043,7 +2186,12 @@ textarea {
 
 @media (max-width: 680px) {
   .proc-minima-grid,
+  .enroute-strip,
   .split-4 {
     grid-template-columns: 1fr;
+  }
+  .brief-bullet-row {
+    grid-template-columns: 1fr;
+    gap: 3px;
   }
 }
