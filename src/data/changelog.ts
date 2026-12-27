@@ -8,9 +8,24 @@ export interface ChangelogEntry {
   }[];
 }
 
-export const APP_VERSION = '1.0.1';
+export const APP_VERSION = '1.0.2';
 
 export const APP_CHANGELOG: ChangelogEntry[] = [
+  {
+    version: '1.0.2',
+    date: '2026-12-27',
+    title: 'Dynamic SimBrief Operator Airline Logo in Top Bar',
+    changes: [
+      {
+        tag: 'NEW',
+        text: 'Displays the active SimBrief operator airline logo centered in the Top Bar — powered by calibrated dark/light-aware vector SVGs for 226 major worldwide airlines (Soaring Symbols) with automatic fallback across thousands of additional ICAO operators.',
+      },
+      {
+        tag: 'IMPROVED',
+        text: 'Fades in smoothly once loaded and hides cleanly on private GA callsigns, offline sessions, or narrow split-screen layouts without overlapping navigation controls.',
+      },
+    ],
+  },
   {
     version: '1.0.1',
     date: '2026-12-27',

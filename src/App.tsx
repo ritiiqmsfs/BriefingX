@@ -52,6 +52,7 @@ import {
   inferApproachFromAtis,
 } from './engine/temEngine';
 import { APP_VERSION } from './data/changelog';
+import { AirlineLogo } from './components/AirlineLogo';
 import { ChangelogModal } from './components/ChangelogModal';
 import { EngineOutView } from './components/EngineOutView';
 import { FlightImportModal } from './components/FlightImportModal';
@@ -765,6 +766,17 @@ export function App() {
                   Arrival
                 </button>
               </div>
+            )}
+          </div>
+
+          <div className="topbar-center">
+            {flight && (
+              <AirlineLogo
+                key={`${flight.airlineIcao}-${flight.callsign}-${settings.theme}`}
+                airlineIcao={flight.airlineIcao}
+                callsign={flight.callsign}
+                theme={settings.theme}
+              />
             )}
           </div>
 
