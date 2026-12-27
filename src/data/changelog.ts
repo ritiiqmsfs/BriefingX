@@ -8,9 +8,24 @@ export interface ChangelogEntry {
   }[];
 }
 
-export const APP_VERSION = '1.0.2';
+export const APP_VERSION = '1.0.3';
 
 export const APP_CHANGELOG: ChangelogEntry[] = [
+  {
+    version: '1.0.3',
+    date: '2026-12-27',
+    title: 'Airline PF / PM Briefing Card Parity — Intersection, Stop Margins, Non-Standard Ops & Misc',
+    changes: [
+      {
+        tag: 'NEW',
+        text: 'Added T.O. Runway Intersection (Full Length or custom intersection), separated Special Operations vs. Non-Standard Ops chip groups, and added an optional Miscellaneous (MEL/Cabin/Crew) note field in Ops.',
+      },
+      {
+        tag: 'NEW',
+        text: 'Enhanced Detailed Briefing with PF / PM role badges, a "Set Distraction Free Environment" bar, Take Off Emergency Briefing highlight, always-computed RTO & Landing Stop Margins (SimBrief TLR or live estimate), Arrival Extra Fuel & Time, and Miscellaneous.',
+      },
+    ],
+  },
   {
     version: '1.0.2',
     date: '2026-12-27',

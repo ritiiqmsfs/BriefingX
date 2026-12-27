@@ -29,12 +29,14 @@ export function buildDefaultDepartureOps(flight: FlightPlan, metar: DecodedMetar
   const isBoeing = profile.avionicsStyle === 'boeing_cdu';
   const specialProcedures: string[] = [];
   if (metar.icingRisk) specialProcedures.push('Engine Anti-Ice');
+  if (metar.flightCategory === 'LIFR') specialProcedures.push('LVP / Low Visibility');
 
   const tlrThrust = (flight.tlrTakeoff?.thrustSetting || '').toUpperCase();
   const thrustSetting: DepartureOpsPlan['thrustSetting'] =
     tlrThrust.includes('TOGA') || tlrThrust === 'MAX' ? 'TOGA' : 'FLEX / DERATE';
 
   return {
+    takeoffIntersection: 'Full Length',
     automationLevel: isBoeing
       ? 'LNAV / VNAV Armed · CMD A > 400 ft AGL'
       : 'Managed NAV / CLB · AP1 > 400 ft AGL',
@@ -42,6 +44,8 @@ export function buildDefaultDepartureOps(flight: FlightPlan, metar: DecodedMetar
     thrustSetting,
     taxiRouteHotspots: '',
     specialProcedures,
+    nonStandardOps: [],
+    miscellaneousNotes: '',
   };
 }
 
@@ -154,7 +158,12 @@ export function buildDefaultArrivalOps(
 
   const specialProcedures: string[] = [];
   if (metar.icingRisk) specialProcedures.push('Engine Anti-Ice');
-  if (!isWet && !isShortRwy) specialProcedures.push('APU Start on Vacate');
+  if (approach.approachType === 'ILS CAT II' || approach.approachType === 'ILS CAT III') {
+    specialProcedures.push('LVP / CAT II–III');
+  }
+
+  const nonStandardOps: string[] = [];
+  if (!isWet && !isShortRwy) nonStandardOps.push('APU Start on Vacate');
 
   return {
     flapsSetting,
@@ -164,6 +173,8 @@ export function buildDefaultArrivalOps(
     plannedVacate: 'High-Speed Exit (verify chart direction)',
     taxiInGateHotspots: '',
     specialProcedures,
+    nonStandardOps,
+    miscellaneousNotes: '',
   };
 }
 
@@ -207,19 +218,32 @@ export function getAircraftOpsPresets(aircraftIcao: string) {
           'FPA / Bird · Manual Flight',
         ],
     depSpecialChips: [
-      'Crossbleed Start',
-      'Packs Off / APU Bleed T/O',
+      'LVP / Low Visibility',
       'Engine Anti-Ice',
       'Wing Anti-Ice',
-      'Single-Engine Taxi-Out',
       'De-Icing Required',
+      'ETOPS / Extended Range',
+      'Noise Curfew',
+    ],
+    depNonStandardChips: [
+      'Crossbleed Start',
+      'Packs Off / APU Bleed T/O',
+      'Single-Engine Taxi-Out',
+      'MEL / CDL Open',
+      'NADP Deviation',
     ],
     arrSpecialChips: [
+      'LVP / CAT II–III',
+      'Engine Anti-Ice',
+      'Wing Anti-Ice',
+      'Runway Crossing Hotspot',
+      'Noise Curfew / CDA',
+    ],
+    arrNonStandardChips: [
       'Single-Engine Taxi-In (SETI)',
       'APU Start on Vacate',
-      'Engine Anti-Ice',
-      'Runway Crossing Hotspot',
       'Delayed Flap Approach',
+      'MEL / CDL Open',
       'Long Rollout / No Braking Delay',
     ],
   };

@@ -220,7 +220,11 @@ export function OverviewView({
           key: 'dep-sid',
           idx: '02',
           title: `Runway, SID & Safe Altitudes (${flight.sid.ident})`,
-          badge: `RWY ${activeRwy || '--'}`,
+          badge: `RWY ${activeRwy || '--'}${
+            depOps.takeoffIntersection && depOps.takeoffIntersection !== 'Full Length'
+              ? ` · ${depOps.takeoffIntersection}`
+              : ''
+          }`,
           badgeTone: 'tag-accent',
           summary: `Init Stop ${flight.sid.initialClimbOrDescFt.toLocaleString()} ft · TA ${flight.origin.transitionAltFt.toLocaleString()} ft · MSA ${flight.sid.msaFt.toLocaleString()} ft · ${flight.sid.fixes.length} waypoints`,
           target: 'procedures',
@@ -228,12 +232,18 @@ export function OverviewView({
         {
           key: 'dep-ops',
           idx: '03',
-          title: 'Taxi-Out, Automation & Special Ops',
-          badge: depOps.specialProcedures.length > 0 ? `${depOps.specialProcedures.length} SPECIAL` : depOps.noiseAbatement,
-          badgeTone: depOps.specialProcedures.length > 0 ? 'tag-warn' : 'tag-muted',
+          title: 'Taxi-Out, Automation, Special & Non-Standard Ops',
+          badge:
+            depOps.specialProcedures.length + depOps.nonStandardOps.length > 0
+              ? `${depOps.specialProcedures.length + depOps.nonStandardOps.length} SPECIAL`
+              : depOps.noiseAbatement,
+          badgeTone:
+            depOps.specialProcedures.length + depOps.nonStandardOps.length > 0
+              ? 'tag-warn'
+              : 'tag-muted',
           summary: `${depOps.thrustSetting} · ${depOps.automationLevel}${
-            depOps.specialProcedures.length > 0
-              ? ` · ${depOps.specialProcedures.slice(0, 2).join(', ')}`
+            depOps.specialProcedures.length + depOps.nonStandardOps.length > 0
+              ? ` · ${[...depOps.specialProcedures, ...depOps.nonStandardOps].slice(0, 2).join(', ')}`
               : ''
           }`,
           target: 'ops',
@@ -299,7 +309,9 @@ export function OverviewView({
           badge: `${arrOps.flapsSetting} · ${arrOps.autobrake}`,
           badgeTone: 'tag-muted',
           summary: `${arrOps.reverseThrust} · ${arrOps.plannedVacate}${
-            arrOps.specialProcedures.length > 0 ? ` · ${arrOps.specialProcedures[0]}` : ''
+            arrOps.specialProcedures.length + arrOps.nonStandardOps.length > 0
+              ? ` · ${[...arrOps.specialProcedures, ...arrOps.nonStandardOps].slice(0, 2).join(', ')}`
+              : ''
           }`,
           target: 'ops',
         },
@@ -535,15 +547,25 @@ export function OverviewView({
       ) : (
         /* Detailed Briefing: Complete 5-Section Aviation English PF/PM Bullet Sheet */
         <div className="brief-detail-stack" aria-label="Detailed PF PM Briefing">
+          <div className="brief-env-bar">
+            <span className="brief-role-pill role-pf">PF</span>
+            <span className="brief-env-text">Set Distraction Free Environment</span>
+            <span className="brief-role-pill role-pm">PM</span>
+          </div>
+
           {detailedSections.map((sec) => {
             const done = Boolean(checkedSteps[sec.stepKey]);
+            const roleClass =
+              sec.role === 'PF' ? 'role-pf' : sec.role === 'PM' ? 'role-pm' : 'role-both';
             return (
               <section
                 key={sec.stepKey}
-                className={`panel brief-detail-card ${done ? 'is-done' : ''}`}
+                className={`panel brief-detail-card ${done ? 'is-done' : ''} ${
+                  sec.isEmergency ? 'is-emergency' : ''
+                }`}
               >
                 <div className="panel-bar" style={{ padding: '11px 16px' }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0, flexWrap: 'wrap' }}>
                     <button
                       type="button"
                       className={`brief-check ${done ? 'checked' : ''}`}
@@ -556,6 +578,7 @@ export function OverviewView({
                     <span className="checklist-idx" style={{ paddingTop: 0 }}>
                       {sec.idx}
                     </span>
+                    <span className={`brief-role-pill ${roleClass}`}>{sec.role}</span>
                     <h2 className="panel-bar-title" style={{ textTransform: 'none', fontSize: 'var(--fs-md)', letterSpacing: '-0.01em' }}>
                       {sec.title}
                     </h2>

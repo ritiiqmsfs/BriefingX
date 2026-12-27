@@ -77,6 +77,26 @@ export function OpsTemView({
     }
   };
 
+  const toggleNonStandard = (label: string) => {
+    if (isDep) {
+      const exists = depOps.nonStandardOps.includes(label);
+      onDepOpsChange({
+        ...depOps,
+        nonStandardOps: exists
+          ? depOps.nonStandardOps.filter((x) => x !== label)
+          : [...depOps.nonStandardOps, label],
+      });
+    } else {
+      const exists = arrOps.nonStandardOps.includes(label);
+      onArrOpsChange({
+        ...arrOps,
+        nonStandardOps: exists
+          ? arrOps.nonStandardOps.filter((x) => x !== label)
+          : [...arrOps.nonStandardOps, label],
+      });
+    }
+  };
+
   const handleSubmitThreat = (e: React.FormEvent) => {
     e.preventDefault();
     if (!newThreatText.trim() || !newMitigationText.trim()) return;
@@ -92,6 +112,8 @@ export function OpsTemView({
   };
 
   const mitigatedCount = threats.filter((t) => mitigatedIds[t.id]).length;
+  const activeDepSpecialCount = depOps.specialProcedures.length + depOps.nonStandardOps.length;
+  const activeArrSpecialCount = arrOps.specialProcedures.length + arrOps.nonStandardOps.length;
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 22 }}>
@@ -106,8 +128,8 @@ export function OpsTemView({
           <div className="section-sub">
             RWY {activeRunway || '--'} · {flight.aircraftName} ·{' '}
             {isDep
-              ? 'Ground routing, initial automation, non-standard ops & crew threat mitigation'
-              : 'Flaps, braking, rollout exit, gate taxi-in & approach threat mitigation'}
+              ? 'T.O. intersection, ground routing, special/non-standard ops & crew threat mitigation'
+              : 'Flaps, braking, rollout exit, special/non-standard ops & approach threat mitigation'}
           </div>
         </div>
         <span className={`tag ${mitigatedCount === threats.length ? 'tag-ok' : 'tag-accent'}`}>
@@ -116,14 +138,41 @@ export function OpsTemView({
       </div>
 
       {isDep ? (
-        /* DEPARTURE: Automation, Climb Profile, Taxi-Out & Special Ops */
+        /* DEPARTURE: T.O. Intersection, Automation, Climb Profile, Taxi-Out, Special & Non-Standard Ops */
         <div className="split-2">
           <section className="panel">
             <div className="panel-bar">
-              <h2 className="panel-bar-title">Automation & Climb Profile</h2>
+              <h2 className="panel-bar-title">Takeoff Setup & Automation</h2>
               <span className="tag tag-muted">{presets.isBoeing ? 'BOEING SOP' : 'AIRBUS SOP'}</span>
             </div>
             <div className="panel-pad" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+              <div className="field">
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                  <label className="field-label" htmlFor="dep-intersection-input">
+                    T.O. Runway Intersection (RWY {activeRunway || '--'})
+                  </label>
+                  {depOps.takeoffIntersection !== 'Full Length' && (
+                    <button
+                      type="button"
+                      className="btn btn-ghost btn-sm"
+                      style={{ padding: '2px 7px', fontSize: 11 }}
+                      onClick={() => onDepOpsChange({ ...depOps, takeoffIntersection: 'Full Length' })}
+                    >
+                      Reset Full Length
+                    </button>
+                  )}
+                </div>
+                <input
+                  id="dep-intersection-input"
+                  className="input"
+                  value={depOps.takeoffIntersection}
+                  onChange={(e) =>
+                    onDepOpsChange({ ...depOps, takeoffIntersection: e.target.value })
+                  }
+                  placeholder="Full Length (or e.g. INT N1 / TWY B4)"
+                />
+              </div>
+
               <div className="field">
                 <label className="field-label" htmlFor="dep-automation-select">
                   Post-Takeoff Automation Level
@@ -182,11 +231,9 @@ export function OpsTemView({
 
           <section className="panel">
             <div className="panel-bar">
-              <h2 className="panel-bar-title">Taxi-Out, Hotspots & Special Ops</h2>
+              <h2 className="panel-bar-title">Taxi Hotspots, Special & Non-Standard Ops</h2>
               <span className="tag tag-muted">
-                {depOps.specialProcedures.length > 0
-                  ? `${depOps.specialProcedures.length} ACTIVE`
-                  : 'STANDARD'}
+                {activeDepSpecialCount > 0 ? `${activeDepSpecialCount} ACTIVE` : 'STANDARD'}
               </span>
             </div>
             <div className="panel-pad" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
@@ -206,7 +253,7 @@ export function OpsTemView({
               </div>
 
               <div className="field">
-                <span className="field-label">Non-Standard / Special Procedures</span>
+                <span className="field-label">Special Operations</span>
                 <div className="ops-chip-wrap">
                   {presets.depSpecialChips.map((chip) => {
                     const active = depOps.specialProcedures.includes(chip);
@@ -224,11 +271,31 @@ export function OpsTemView({
                   })}
                 </div>
               </div>
+
+              <div className="field">
+                <span className="field-label">Non-Standard Ops</span>
+                <div className="ops-chip-wrap">
+                  {presets.depNonStandardChips.map((chip) => {
+                    const active = depOps.nonStandardOps.includes(chip);
+                    return (
+                      <button
+                        key={chip}
+                        type="button"
+                        className={`ops-chip ${active ? 'active warn' : ''}`}
+                        onClick={() => toggleNonStandard(chip)}
+                      >
+                        {active && <Check size={12} />}
+                        {chip}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
             </div>
           </section>
         </div>
       ) : (
-        /* ARRIVAL: Landing Config, Rollout, Vacate & Taxi-In */
+        /* ARRIVAL: Landing Config, Rollout, Vacate, Taxi-In, Special & Non-Standard Ops */
         <div className="split-2">
           <section className="panel">
             <div className="panel-bar">
@@ -290,7 +357,7 @@ export function OpsTemView({
 
               <div className="field">
                 <label className="field-label" htmlFor="arr-guidance-select">
-                  Automation & Guidance Plan
+                  Approach Guidance & Automation
                 </label>
                 <select
                   id="arr-guidance-select"
@@ -312,46 +379,46 @@ export function OpsTemView({
 
           <section className="panel">
             <div className="panel-bar">
-              <h2 className="panel-bar-title">Vacate, Taxi-In & Gate Hotspots</h2>
+              <h2 className="panel-bar-title">Exit, Taxi-In, Special & Non-Standard Ops</h2>
               <span className="tag tag-muted">
-                {arrOps.specialProcedures.length > 0
-                  ? `${arrOps.specialProcedures.length} ACTIVE`
-                  : 'STANDARD'}
+                {activeArrSpecialCount > 0 ? `${activeArrSpecialCount} ACTIVE` : 'STANDARD'}
               </span>
             </div>
             <div className="panel-pad" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-              <div className="field">
-                <label className="field-label" htmlFor="arr-vacate-input">
-                  Planned Runway Vacate / Exit
-                </label>
-                <input
-                  id="arr-vacate-input"
-                  className="input"
-                  value={arrOps.plannedVacate}
-                  onChange={(e) =>
-                    onArrOpsChange({ ...arrOps, plannedVacate: e.target.value })
-                  }
-                  placeholder="e.g. Vacate Left via Rapid Exit M11 / M13"
-                />
+              <div className="split-2" style={{ gap: 12 }}>
+                <div className="field">
+                  <label className="field-label" htmlFor="arr-vacate-input">
+                    Planned RWY Exit
+                  </label>
+                  <input
+                    id="arr-vacate-input"
+                    className="input"
+                    value={arrOps.plannedVacate}
+                    onChange={(e) =>
+                      onArrOpsChange({ ...arrOps, plannedVacate: e.target.value })
+                    }
+                    placeholder="e.g. Left via M11 / M13"
+                  />
+                </div>
+
+                <div className="field">
+                  <label className="field-label" htmlFor="arr-taxi-gate-input">
+                    Hotspots for Taxi-In & Gate
+                  </label>
+                  <input
+                    id="arr-taxi-gate-input"
+                    className="input"
+                    value={arrOps.taxiInGateHotspots}
+                    onChange={(e) =>
+                      onArrOpsChange({ ...arrOps, taxiInGateHotspots: e.target.value })
+                    }
+                    placeholder="e.g. Stand A22 via N → A; Watch RWY crossing"
+                  />
+                </div>
               </div>
 
               <div className="field">
-                <label className="field-label" htmlFor="arr-taxi-gate-input">
-                  Taxi-In Route, Gate & Hotspots
-                </label>
-                <input
-                  id="arr-taxi-gate-input"
-                  className="input"
-                  value={arrOps.taxiInGateHotspots}
-                  onChange={(e) =>
-                    onArrOpsChange({ ...arrOps, taxiInGateHotspots: e.target.value })
-                  }
-                  placeholder="e.g. Stand A22 via N → A; Hold short RWY 25C crossing"
-                />
-              </div>
-
-              <div className="field">
-                <span className="field-label">Arrival & Taxi-In Special Procedures</span>
+                <span className="field-label">Special Operations</span>
                 <div className="ops-chip-wrap">
                   {presets.arrSpecialChips.map((chip) => {
                     const active = arrOps.specialProcedures.includes(chip);
@@ -369,10 +436,51 @@ export function OpsTemView({
                   })}
                 </div>
               </div>
+
+              <div className="field">
+                <span className="field-label">Non-Standard Ops</span>
+                <div className="ops-chip-wrap">
+                  {presets.arrNonStandardChips.map((chip) => {
+                    const active = arrOps.nonStandardOps.includes(chip);
+                    return (
+                      <button
+                        key={chip}
+                        type="button"
+                        className={`ops-chip ${active ? 'active warn' : ''}`}
+                        onClick={() => toggleNonStandard(chip)}
+                      >
+                        {active && <Check size={12} />}
+                        {chip}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
             </div>
           </section>
         </div>
       )}
+
+      {/* Compact Miscellaneous Crew / Cabin / MEL Notes (Both Phases) */}
+      <section className="panel">
+        <div className="panel-bar" style={{ padding: '10px 18px' }}>
+          <h2 className="panel-bar-title">Miscellaneous (MEL / Cabin / Crew Notes)</h2>
+          <span className="k-label">Optional · Included in Detailed Briefing</span>
+        </div>
+        <div className="panel-pad" style={{ padding: '12px 18px' }}>
+          <input
+            id={`${phase}-misc-notes`}
+            className="input"
+            value={isDep ? depOps.miscellaneousNotes : arrOps.miscellaneousNotes}
+            onChange={(e) =>
+              isDep
+                ? onDepOpsChange({ ...depOps, miscellaneousNotes: e.target.value })
+                : onArrOpsChange({ ...arrOps, miscellaneousNotes: e.target.value })
+            }
+            placeholder="e.g. No open MEL/CDL · Cabin ready signal · Expect short final vectoring · Any PF/PM questions?"
+          />
+        </div>
+      </section>
 
       {/* TEM — Threats & Mitigation Engine (Both Phases) */}
       <section className="panel">

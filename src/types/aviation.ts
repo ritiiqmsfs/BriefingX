@@ -374,11 +374,14 @@ export interface ThreatItem {
 }
 
 export interface DepartureOpsPlan {
+  takeoffIntersection: string;
   automationLevel: string;
   noiseAbatement: 'NADP 1' | 'NADP 2' | 'STANDARD';
   thrustSetting: 'FLEX / DERATE' | 'TOGA';
   taxiRouteHotspots: string;
   specialProcedures: string[];
+  nonStandardOps: string[];
+  miscellaneousNotes: string;
 }
 
 export type ApproachTypeId =
@@ -405,6 +408,8 @@ export interface ArrivalOpsPlan {
   plannedVacate: string;
   taxiInGateHotspots: string;
   specialProcedures: string[];
+  nonStandardOps: string[];
+  miscellaneousNotes: string;
 }
 
 export interface BriefingChecklistState {
