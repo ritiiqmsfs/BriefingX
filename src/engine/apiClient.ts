@@ -3,6 +3,7 @@ import type {
   PendingChangelog,
   SecretsStatus,
   SimBridgeStatus,
+  UiScaleMode,
   UpdaterState,
   WeatherAtisResult,
   WeatherSourceId,
@@ -27,6 +28,8 @@ interface ElectronBridge {
   quitAndInstallUpdate: () => Promise<boolean>;
   consumePendingChangelog: () => Promise<PendingChangelog | null>;
   copyToClipboard?: (text: string) => Promise<boolean>;
+  setUiScale?: (mode: UiScaleMode) => Promise<{ mode: UiScaleMode; factor: number }>;
+  onUiScaleChanged?: (callback: (payload: { mode: UiScaleMode; factor: number }) => void) => () => void;
   onUpdaterEvent: (callback: (state: UpdaterState) => void) => () => void;
 }
 
@@ -392,6 +395,24 @@ export async function consumePendingChangelog(): Promise<PendingChangelog | null
 export function subscribeUpdaterEvents(callback: (state: UpdaterState) => void): () => void {
   if (!window.briefingX?.onUpdaterEvent) return () => {};
   return window.briefingX.onUpdaterEvent(callback);
+}
+
+export async function applyUiScale(
+  mode: UiScaleMode
+): Promise<{ mode: UiScaleMode; factor: number } | null> {
+  if (!window.briefingX?.setUiScale) return null;
+  try {
+    return await window.briefingX.setUiScale(mode);
+  } catch {
+    return null;
+  }
+}
+
+export function subscribeUiScaleChanges(
+  callback: (payload: { mode: UiScaleMode; factor: number }) => void
+): () => void {
+  if (!window.briefingX?.onUiScaleChanged) return () => {};
+  return window.briefingX.onUiScaleChanged(callback);
 }
 
 export async function copyTextToClipboard(text: string): Promise<boolean> {

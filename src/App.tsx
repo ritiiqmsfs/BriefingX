@@ -25,11 +25,13 @@ import type {
   PendingChangelog,
   SecretsStatus,
   ThreatItem,
+  UiScaleMode,
   UpdaterState,
   WeatherAtisResult,
   WeatherSourceId,
 } from './types/aviation';
 import {
+  applyUiScale,
   consumePendingChangelog,
   fetchSimbriefRaw,
   fetchWeatherAndAtis,
@@ -37,6 +39,7 @@ import {
   getUpdaterState,
   isElectronEnv,
   saveSecureSecret,
+  subscribeUiScaleChanges,
   subscribeUpdaterEvents,
   triggerCheckForUpdates,
   triggerQuitAndInstallUpdate,
@@ -68,6 +71,7 @@ const STORAGE_KEY = 'briefingx_settings_v4';
 const LAST_SEEN_VERSION_KEY = 'briefingx_last_seen_version';
 const TUTORIAL_SEEN_KEY = 'briefingx_tutorial_completed_v1';
 const VALID_SOURCES: WeatherSourceId[] = ['realworld', 'vatsim', 'ivao', 'sayintentions'];
+const VALID_SCALES: UiScaleMode[] = ['auto', '0.85', '0.95', '1', '1.1', '1.25', '1.4'];
 
 const DEFAULT_SETTINGS: AppSettings = {
   theme: 'dark',
@@ -76,6 +80,7 @@ const DEFAULT_SETTINGS: AppSettings = {
   weatherSource: 'realworld',
   sayIntentionsApiKey: '',
   atisRelayApiKey: '',
+  uiScale: 'auto',
 };
 
 function persistNonSecretSettings(next: AppSettings) {
@@ -102,6 +107,8 @@ function loadSavedSettings(): AppSettings {
       parsed.weatherSource && VALID_SOURCES.includes(parsed.weatherSource)
         ? parsed.weatherSource
         : 'realworld';
+    const safeScale: UiScaleMode =
+      parsed.uiScale && VALID_SCALES.includes(parsed.uiScale) ? parsed.uiScale : 'auto';
     return {
       theme: parsed.theme === 'light' ? 'light' : 'dark',
       simTarget: parsed.simTarget === 'XPLANE12' ? 'XPLANE12' : 'MSFS2024',
@@ -110,6 +117,7 @@ function loadSavedSettings(): AppSettings {
       sayIntentionsApiKey:
         typeof parsed.sayIntentionsApiKey === 'string' ? parsed.sayIntentionsApiKey : '',
       atisRelayApiKey: typeof parsed.atisRelayApiKey === 'string' ? parsed.atisRelayApiKey : '',
+      uiScale: safeScale,
     };
   } catch {
     return DEFAULT_SETTINGS;
@@ -194,6 +202,7 @@ export function App() {
   const [changelogJustUpdated, setChangelogJustUpdated] = useState(false);
   const [pendingChangelog, setPendingChangelog] = useState<PendingChangelog | null>(null);
   const [tutorialOpen, setTutorialOpen] = useState(false);
+  const [activeScaleFactor, setActiveScaleFactor] = useState(1);
 
   const startupFetchedRef = useRef(false);
   const weatherReqIdRef = useRef(0);
@@ -234,6 +243,25 @@ export function App() {
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', settings.theme);
   }, [settings.theme]);
+
+  // Sync Display Scale mode with Electron native Chromium zoomFactor auto-scaler
+  useEffect(() => {
+    let active = true;
+    applyUiScale(settings.uiScale).then((res) => {
+      if (active && res && typeof res.factor === 'number') {
+        setActiveScaleFactor(res.factor);
+      }
+    });
+    const unsubScale = subscribeUiScaleChanges((payload) => {
+      if (active && typeof payload?.factor === 'number') {
+        setActiveScaleFactor(payload.factor);
+      }
+    });
+    return () => {
+      active = false;
+      unsubScale();
+    };
+  }, [settings.uiScale]);
 
   useEffect(() => {
     getUpdaterState().then(setUpdaterState);
@@ -1080,6 +1108,7 @@ export function App() {
           }
         }}
         settings={settings}
+        activeScaleFactor={activeScaleFactor}
         onUpdateSettings={updateSettings}
         secretsStatus={secretsStatus}
         onSaveSecret={handleSaveSecret}

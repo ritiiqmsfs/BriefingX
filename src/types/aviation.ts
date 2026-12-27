@@ -294,6 +294,8 @@ export interface ArrivalMissedApproachPlan {
   diversionPlan: string;
 }
 
+export type UiScaleMode = 'auto' | '0.85' | '0.95' | '1' | '1.1' | '1.25' | '1.4';
+
 export interface AppSettings {
   theme: 'light' | 'dark';
   simTarget: SimTarget;
@@ -301,6 +303,7 @@ export interface AppSettings {
   weatherSource: WeatherSourceId;
   sayIntentionsApiKey: string;
   atisRelayApiKey: string;
+  uiScale: UiScaleMode;
 }
 
 export interface SimBridgeStatus {

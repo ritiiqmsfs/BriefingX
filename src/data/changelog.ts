@@ -8,9 +8,28 @@ export interface ChangelogEntry {
   }[];
 }
 
-export const APP_VERSION = '2.0.0';
+export const APP_VERSION = '2.0.1';
 
 export const APP_CHANGELOG: ChangelogEntry[] = [
+  {
+    version: '2.0.1',
+    date: '2026-12-27',
+    title: 'Adaptive Window Auto-Scaler & True-Centered Airline Logo',
+    changes: [
+      {
+        tag: 'NEW',
+        text: 'Added a native Electron Display Auto-Scaler that automatically scales the entire EFB smoothly to fit your window and monitor resolution (split-screen, 1080p, 1440p, Ultrawide, and 4K) without breaking maps or overlapping controls — plus manual Display Scale presets (Auto, 85%–140%) in Settings.',
+      },
+      {
+        tag: 'FIXED',
+        text: 'Switched the top header to an equal-wing 3-column grid and centered the sequential briefing tabs so the Operator Airline Logo, Briefing Navigation, and Flight Profile align cleanly on the exact horizontal center axis.',
+      },
+      {
+        tag: 'IMPROVED',
+        text: 'Expanded the workspace container width fluidly (up to 94% viewport width) to eliminate excessive side margins in fullscreen on QHD, Ultrawide, and 4K displays.',
+      },
+    ],
+  },
   {
     version: '2.0.0',
     date: '2026-12-27',

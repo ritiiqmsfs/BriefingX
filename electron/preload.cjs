@@ -14,6 +14,12 @@ contextBridge.exposeInMainWorld('briefingX', {
   quitAndInstallUpdate: () => ipcRenderer.invoke('briefingx:quitAndInstallUpdate'),
   consumePendingChangelog: () => ipcRenderer.invoke('briefingx:consumePendingChangelog'),
   copyToClipboard: (text) => ipcRenderer.invoke('briefingx:copyToClipboard', text),
+  setUiScale: (mode) => ipcRenderer.invoke('briefingx:setUiScale', mode),
+  onUiScaleChanged: (callback) => {
+    const handler = (_event, payload) => callback(payload);
+    ipcRenderer.on('briefingx:uiScaleChanged', handler);
+    return () => ipcRenderer.removeListener('briefingx:uiScaleChanged', handler);
+  },
   onUpdaterEvent: (callback) => {
     const handler = (_event, state) => callback(state);
     ipcRenderer.on('briefingx:updaterEvent', handler);

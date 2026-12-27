@@ -150,24 +150,24 @@ textarea {
   box-shadow: 0 1px 0 var(--line);
 }
 
-/* Row 1: Flight Context, Centered Operator Airline Logo & Utility Controls */
+/* Row 1: Flight Context, True-Centered Operator Airline Logo & Utility Controls */
 .bx-topbar {
   height: var(--topbar-h);
   background: var(--bg-topbar);
   border-bottom: 1px solid var(--line);
   padding: 0 clamp(14px, 2.2vw, 28px);
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
   align-items: center;
-  justify-content: space-between;
   gap: 14px;
 }
 
 .topbar-left {
+  justify-self: start;
   display: flex;
   align-items: center;
   gap: clamp(8px, 1.2vw, 16px);
   min-width: 0;
-  flex-shrink: 0;
 }
 
 .topbar-brand-btn {
@@ -231,12 +231,13 @@ textarea {
 
 .bx-subnav-inner {
   width: 100%;
-  max-width: 1380px;
+  max-width: min(94vw, 1760px);
   margin: 0 auto;
   padding: 0 clamp(14px, 2.2vw, 28px);
   height: 44px;
   display: flex;
   align-items: stretch;
+  justify-content: center;
   gap: 2px;
   overflow-x: auto;
   scrollbar-width: none;
@@ -349,7 +350,7 @@ textarea {
 }
 
 .topbar-center {
-  flex: 1 1 0%;
+  justify-self: center;
   min-width: 0;
   display: flex;
   align-items: center;
@@ -481,10 +482,11 @@ textarea {
 }
 
 .topbar-right {
+  justify-self: end;
   display: flex;
   align-items: center;
   gap: 10px;
-  flex-shrink: 0;
+  min-width: 0;
 }
 
 .topbar-meta-chip {
@@ -499,10 +501,10 @@ textarea {
   white-space: nowrap;
 }
 
-/* Main Content Area — Scales cleanly from split-screen (860px) to 4K fullscreen */
+/* Main Content Area — Scales cleanly from split-screen (860px) to 4K/Ultrawide fullscreen */
 .bx-content {
   width: 100%;
-  max-width: 1380px;
+  max-width: min(94vw, 1760px);
   margin: 0 auto;
   padding: clamp(16px, 2vw, 24px) clamp(14px, 2.2vw, 28px) 44px;
   display: flex;
@@ -2316,8 +2318,9 @@ textarea {
     --fs-md: 15.5px;
     --fs-kpi: 17px;
   }
-  .bx-content {
-    max-width: 1440px;
+  .bx-content,
+  .bx-subnav-inner {
+    max-width: min(92vw, 1920px);
   }
 }
 
@@ -2337,16 +2340,23 @@ textarea {
   }
 }
 
-@media (max-width: 960px) {
+@media (max-width: 1040px) {
+  .bx-topbar {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
   .topbar-center {
     display: none;
   }
+}
+
+@media (max-width: 960px) {
   .bx-topbar {
     padding: 0 14px;
     gap: 10px;
   }
   .bx-subnav-inner {
     padding: 0 10px;
+    justify-content: flex-start;
   }
   .subnav-tab {
     padding: 0 10px;

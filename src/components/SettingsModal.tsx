@@ -1,12 +1,23 @@
 import { useEffect, useState } from 'react';
 import { BookOpen, Download, FileText, Lock, Moon, RefreshCw, Sun, Trash2, X } from 'lucide-react';
 import { APP_VERSION } from '../data/changelog';
-import type { AppSettings, SecretsStatus, UpdaterState } from '../types/aviation';
+import type { AppSettings, SecretsStatus, UiScaleMode, UpdaterState } from '../types/aviation';
+
+const UI_SCALE_OPTIONS: { value: UiScaleMode; label: string }[] = [
+  { value: 'auto', label: 'Auto' },
+  { value: '0.85', label: '85%' },
+  { value: '0.95', label: '95%' },
+  { value: '1', label: '100%' },
+  { value: '1.1', label: '110%' },
+  { value: '1.25', label: '125%' },
+  { value: '1.4', label: '140%' },
+];
 
 interface SettingsModalProps {
   open: boolean;
   onClose: () => void;
   settings: AppSettings;
+  activeScaleFactor: number;
   onUpdateSettings: (patch: Partial<AppSettings>) => void;
   secretsStatus: SecretsStatus | null;
   onSaveSecret: (keyName: 'sayIntentionsApiKey' | 'atisRelayApiKey', value: string) => Promise<void>;
@@ -21,6 +32,7 @@ export function SettingsModal({
   open,
   onClose,
   settings,
+  activeScaleFactor,
   onUpdateSettings,
   secretsStatus,
   onSaveSecret,
@@ -132,6 +144,34 @@ export function SettingsModal({
                 </button>
               </div>
             </div>
+          </div>
+
+          {/* Display Scaling (Auto-fits window & monitor resolution) */}
+          <div className="field">
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+              <span className="field-label">Display Scale</span>
+              <span className="tag tag-muted" style={{ fontSize: 10.5 }}>
+                {settings.uiScale === 'auto'
+                  ? `AUTO · ${Math.round(activeScaleFactor * 100)}%`
+                  : `${Math.round(Number(settings.uiScale) * 100)}% LOCKED`}
+              </span>
+            </div>
+            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+              {UI_SCALE_OPTIONS.map((opt) => (
+                <button
+                  key={opt.value}
+                  type="button"
+                  className={`btn btn-sm ${settings.uiScale === opt.value ? 'btn-accent' : ''}`}
+                  style={{ flex: opt.value === 'auto' ? '1.3 1 auto' : '1 1 auto' }}
+                  onClick={() => onUpdateSettings({ uiScale: opt.value })}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+            <span className="field-hint">
+              Auto scales the EFB dynamically to your window and monitor size (1080p, 1440p, Ultrawide, 4K &amp; split-screen) without overlapping elements.
+            </span>
           </div>
 
           <div className="rule" />

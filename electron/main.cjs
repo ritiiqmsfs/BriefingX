@@ -117,6 +117,60 @@ function configureSessionSecurity() {
   });
 }
 
+const ALLOWED_UI_SCALES = new Set(['auto', '0.85', '0.95', '1', '1.1', '1.25', '1.4']);
+let currentUiScaleMode = 'auto';
+let resizeZoomTimer = null;
+
+function computeAutoZoomFactor(win) {
+  if (!win || win.isDestroyed()) return 1;
+  const [w, h] = win.getContentSize();
+  if (!w || !h) return 1;
+  // Comfortable baseline EFB canvas: 1440 x 860
+  const dimScale = Math.min(w / 1440, h / 860);
+  let factor;
+  if (dimScale >= 1) {
+    // Smoothly scale up on 1080p (~1.14x), 1440p (~1.38x), and 4K (~1.65x) without crowding
+    factor = 1 + (dimScale - 1) * 0.62;
+    factor = Math.min(1.65, Math.max(1.0, factor));
+  } else {
+    // Gently compact on smaller/split-screen windows while keeping text readable
+    factor = 1 - (1 - dimScale) * 0.45;
+    factor = Math.max(0.85, Math.min(1.0, factor));
+  }
+  return Math.round(factor * 100) / 100;
+}
+
+function sendScaleEvent(win, factor) {
+  if (win && !win.isDestroyed()) {
+    win.webContents.send('briefingx:uiScaleChanged', {
+      mode: currentUiScaleMode,
+      factor,
+    });
+  }
+}
+
+function applyWindowZoom(win) {
+  if (!win || win.isDestroyed()) return 1;
+  let factor = 1;
+  if (currentUiScaleMode === 'auto') {
+    factor = computeAutoZoomFactor(win);
+  } else {
+    const parsed = Number(currentUiScaleMode);
+    factor = Number.isFinite(parsed) ? Math.min(1.65, Math.max(0.8, parsed)) : 1;
+  }
+  win.webContents.setZoomFactor(factor);
+  sendScaleEvent(win, factor);
+  return factor;
+}
+
+function scheduleWindowZoom(win, delayMs = 50) {
+  if (resizeZoomTimer) clearTimeout(resizeZoomTimer);
+  resizeZoomTimer = setTimeout(() => {
+    resizeZoomTimer = null;
+    applyWindowZoom(win);
+  }, delayMs);
+}
+
 function createWindow() {
   mainWindow = new BrowserWindow({
     width: 1380,
@@ -171,15 +225,43 @@ function createWindow() {
   }
 
   mainWindow.webContents.on('did-finish-load', () => {
+    mainWindow.webContents.setVisualZoomLevelLimits(1, 1);
+    applyWindowZoom(mainWindow);
     sendUpdaterEvent(getUpdaterState());
   });
 
+  mainWindow.on('resize', () => {
+    if (currentUiScaleMode === 'auto') {
+      scheduleWindowZoom(mainWindow, 50);
+    }
+  });
+
+  for (const evt of ['maximize', 'unmaximize', 'enter-full-screen', 'leave-full-screen']) {
+    mainWindow.on(evt, () => {
+      if (currentUiScaleMode === 'auto') {
+        scheduleWindowZoom(mainWindow, 35);
+      }
+    });
+  }
+
   mainWindow.on('closed', () => {
+    if (resizeZoomTimer) {
+      clearTimeout(resizeZoomTimer);
+      resizeZoomTimer = null;
+    }
     mainWindow = null;
   });
 }
 
 // Register hardened IPC handlers (all sender-verified & argument-validated)
+ipcMain.handle('briefingx:setUiScale', async (event, mode) => {
+  assertTrustedSender(event);
+  const safeMode = typeof mode === 'string' && ALLOWED_UI_SCALES.has(mode) ? mode : 'auto';
+  currentUiScaleMode = safeMode;
+  const factor = applyWindowZoom(mainWindow);
+  return { mode: safeMode, factor };
+});
+
 ipcMain.handle('briefingx:fetchSimbrief', async (event, params) => {
   assertTrustedSender(event);
   return fetchSimbrief(params || {});
