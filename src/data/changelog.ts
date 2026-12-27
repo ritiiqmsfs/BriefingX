@@ -8,9 +8,32 @@ export interface ChangelogEntry {
   }[];
 }
 
-export const APP_VERSION = '1.0.3';
+export const APP_VERSION = '2.0.0';
 
 export const APP_CHANGELOG: ChangelogEntry[] = [
+  {
+    version: '2.0.0',
+    date: '2026-12-27',
+    title: 'v2.0 Cockpit Top-Navigation Architecture & Unified 1:1 Briefing Sequence',
+    changes: [
+      {
+        tag: 'NEW',
+        text: 'Replaced the left sidebar with a sleek 2-row Aerospace EFB Top Header: Flight context, Departure/Arrival switch, centered operator Airline Logo, and Theme/Settings on Row 1, with full-width sequential Briefing Tabs (Brief · 01 WX & RWY · 02 SID/STAR · 03 Load/Landing & Fuel · 04 Emergency/Go-Around · 05 Ops & TEM) on Row 2.',
+      },
+      {
+        tag: 'IMPROVED',
+        text: 'Unified Top-Navigation, Briefing Flow (01–05), and Detailed Briefing (01–05) into an exact 1:1 real-world cockpit speaking order with live briefed indicators on each tab and zero duplicated sections.',
+      },
+      {
+        tag: 'NEW',
+        text: 'Added a dedicated Arrival Landing Weight & Fuel Decision strip (Est. LDW vs. MLW margin, Est. Landing Fuel, Min Diversion Fuel, and Extra/Holding Fuel & Time) at the top of 03 Landing & Fuel in Arrival mode.',
+      },
+      {
+        tag: 'IMPROVED',
+        text: 'Updated the interactive Tutorial walkthrough and responsive layout breakpoints for split-screen through 4K displays.',
+      },
+    ],
+  },
   {
     version: '1.0.3',
     date: '2026-12-27',

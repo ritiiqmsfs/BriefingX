@@ -210,7 +210,6 @@ export function buildDetailedBriefing(input: DetailedBriefingInput): DetailedBri
   const isDep = phase === 'departure';
   const shortUnit = flight.weights.unit === 'kgs' ? 'KG' : 'LB';
   const briefedThreats = threats.filter((t) => mitigatedIds[t.id]).length;
-  const highThreats = threats.filter((t) => t.severity === 'high').length;
 
   if (isDep) {
     const rwy = depRunway || flight.origin.plannedRunway || '--';
@@ -265,9 +264,9 @@ export function buildDetailedBriefing(input: DetailedBriefingInput): DetailedBri
       },
       { label: 'QNH', value: depMetar.qnhHpa ? `${depMetar.qnhHpa} hPa` : '----' },
       {
-        label: 'Extra Fuel & Time',
-        value: `${flight.fuel.extraFuel.toLocaleString()} ${shortUnit} (${extraTimeStr})`,
-        tone: flight.fuel.extraFuel > 0 ? 'ok' : 'default',
+        label: 'RTO Stop Margin',
+        value: `${stopMarginM >= 0 ? '+' : ''}${stopMarginM.toLocaleString()} m (${stopMarginSource})`,
+        tone: stopMarginTone,
       },
     ];
 
@@ -307,11 +306,6 @@ export function buildDetailedBriefing(input: DetailedBriefingInput): DetailedBri
           }${stopMarginM.toLocaleString()} m (ASDR ~${estStop.requiredM.toLocaleString()} m) — cross-check EFB/FMS takeoff speeds.`,
       tone: stopMarginTone === 'danger' ? 'danger' : stopMarginTone === 'warn' ? 'warn' : 'default',
     });
-    wxBullets.push({
-      label: 'Fuel & Balance',
-      text: `Block ${flight.fuel.blockFuel.toLocaleString()} ${shortUnit} (Min T/O ${flight.fuel.minTakeoffFuel.toLocaleString()} · Extra ${flight.fuel.extraFuel.toLocaleString()} ${shortUnit} / ${extraTimeStr}) · TOW ${flight.weights.estTow.toLocaleString()} / MTOW ${flight.weights.maxTow.toLocaleString()} · MACTOW ${balance.towCg.toFixed(1)}% · ${balance.trimShortTitle} ${balance.trimLabel}.`,
-      tone: flight.weights.estTow > flight.weights.maxTow ? 'danger' : 'default',
-    });
     if (criticalNotams.length > 0) {
       wxBullets.push({
         label: 'Airport NOTAMs',
@@ -322,7 +316,7 @@ export function buildDetailedBriefing(input: DetailedBriefingInput): DetailedBri
         tone: criticalNotams.some((n) => n.severity === 'high') ? 'danger' : 'warn',
       });
     }
-    if (flight.remarks.length > 0) {
+    if ((flight.remarks || []).length > 0) {
       wxBullets.push({
         label: 'Dispatch RMK',
         text: flight.remarks.slice(0, 2).join(' · '),
@@ -357,7 +351,47 @@ export function buildDetailedBriefing(input: DetailedBriefingInput): DetailedBri
       },
     ];
 
-    const opsBullets: BriefingBullet[] = [
+    const towMargin = flight.weights.maxTow - flight.weights.estTow;
+    const zfwMargin = flight.weights.maxZfw - flight.weights.estZfw;
+    const loadBullets: BriefingBullet[] = [
+      {
+        label: 'PAX & Payload',
+        text: `${flight.weights.paxCount} PAX · Bags ${flight.weights.bagCount} (${flight.weights.bagWeightTotal.toLocaleString()} ${shortUnit}) · Cargo ${flight.weights.cargoWeight.toLocaleString()} ${shortUnit} · Total Payload ${flight.weights.payloadTotal.toLocaleString()} ${shortUnit}.`,
+      },
+      {
+        label: 'Weights & Limits',
+        text: `ZFW ${flight.weights.estZfw.toLocaleString()} / ${flight.weights.maxZfw.toLocaleString()} (${zfwMargin >= 0 ? '+' : ''}${zfwMargin.toLocaleString()}) · TOW ${flight.weights.estTow.toLocaleString()} / MTOW ${flight.weights.maxTow.toLocaleString()} (${towMargin >= 0 ? '+' : ''}${towMargin.toLocaleString()}) · Est. LDW ${flight.weights.estLdw.toLocaleString()} / MLW ${flight.weights.maxLdw.toLocaleString()} ${shortUnit}.`,
+        tone: towMargin < 0 || zfwMargin < 0 ? 'danger' : 'ok',
+      },
+      {
+        label: 'CG & Trim',
+        text: `MACZFW ${balance.zfwCg.toFixed(1)}% · MACTOW ${balance.towCg.toFixed(1)}% · ${balance.trimShortTitle} ${balance.trimLabel} (verify against Final Loadsheet & FMS).`,
+      },
+      {
+        label: 'Extra Fuel & Time',
+        text: `Block ${flight.fuel.blockFuel.toLocaleString()} ${shortUnit} (Taxi ${flight.fuel.taxiFuel.toLocaleString()} · Trip ${flight.fuel.tripFuel.toLocaleString()} · Min T/O ${flight.fuel.minTakeoffFuel.toLocaleString()}) · Extra Fuel ${flight.fuel.extraFuel.toLocaleString()} ${shortUnit} (${extraTimeStr}).`,
+        tone: flight.fuel.extraFuel > 0 ? 'ok' : 'default',
+      },
+    ];
+
+    const eopBullets: BriefingBullet[] = [
+      {
+        label: 'RTO Stop Margin',
+        text: `RWY ${rwy} (${intersection} · ${surface}): ${stopMarginM >= 0 ? '+' : ''}${stopMarginM.toLocaleString()} m stop margin (${stopMarginSource}).`,
+        tone: stopMarginTone === 'danger' ? 'danger' : stopMarginTone === 'warn' ? 'warn' : 'ok',
+      },
+      { label: 'Before V1 (RTO)', text: getRtoBullet(eop) },
+      { label: 'At / After V1', text: getAfterV1Bullet(eop) },
+      { label: 'EOSID', text: eop.eosidLateral },
+      { label: 'Accel & Flaps', text: eop.flapRetractionGuidance },
+      {
+        label: 'Return / Divert',
+        text: eop.returnOrDivertPlan,
+        tone: eop.overweightLanding ? 'danger' : 'ok',
+      },
+    ];
+
+    const opsAndTemBullets: BriefingBullet[] = [
       {
         label: 'Taxi Hotspots',
         text: depOps.taxiRouteHotspots.trim()
@@ -384,23 +418,7 @@ export function buildDetailedBriefing(input: DetailedBriefingInput): DetailedBri
             : 'None — standard SOP configuration.',
         tone: depOps.nonStandardOps.length > 0 ? 'warn' : 'default',
       },
-    ];
-
-    const eopBullets: BriefingBullet[] = [
-      {
-        label: 'RTO Stop Margin',
-        text: `RWY ${rwy} (${intersection} · ${surface}): ${stopMarginM >= 0 ? '+' : ''}${stopMarginM.toLocaleString()} m stop margin (${stopMarginSource}).`,
-        tone: stopMarginTone === 'danger' ? 'danger' : stopMarginTone === 'warn' ? 'warn' : 'ok',
-      },
-      { label: 'Before V1 (RTO)', text: getRtoBullet(eop) },
-      { label: 'At / After V1', text: getAfterV1Bullet(eop) },
-      { label: 'EOSID', text: eop.eosidLateral },
-      { label: 'Accel & Flaps', text: eop.flapRetractionGuidance },
-      {
-        label: 'Return / Divert',
-        text: eop.returnOrDivertPlan,
-        tone: eop.overweightLanding ? 'danger' : 'ok',
-      },
+      ...buildThreatAndMiscBullets(threats, mitigatedIds, depOps.miscellaneousNotes),
     ];
 
     return [
@@ -408,9 +426,9 @@ export function buildDetailedBriefing(input: DetailedBriefingInput): DetailedBri
         stepKey: 'dep-wx',
         idx: '01',
         role: 'PM',
-        title: `Weather, Runway & Extra Fuel / Time (${flight.origin.icao})`,
+        title: `Weather, ATIS & Runway Performance (${flight.origin.icao})`,
         target: 'weather',
-        targetLabel: 'Open WX',
+        targetLabel: 'Open WX & RWY',
         chips: wxChips,
         bullets: wxBullets,
       },
@@ -418,7 +436,7 @@ export function buildDetailedBriefing(input: DetailedBriefingInput): DetailedBri
         stepKey: 'dep-sid',
         idx: '02',
         role: 'PM',
-        title: `T.O. RWY, SID, 1st Cleared Alt & MSA/MORA (${flight.sid.ident})`,
+        title: `SID, 1st Cleared Alt, MSA/MORA & Enroute (${flight.sid.ident})`,
         target: 'procedures',
         targetLabel: 'Open SID',
         chips: [
@@ -437,27 +455,27 @@ export function buildDetailedBriefing(input: DetailedBriefingInput): DetailedBri
         bullets: sidBullets,
       },
       {
-        stepKey: 'dep-ops',
+        stepKey: 'dep-load',
         idx: '03',
-        role: 'PF',
-        title: 'Taxi Hotspots, Automation, Special & Non-Standard Ops',
-        target: 'ops',
-        targetLabel: 'Open Ops',
+        role: 'PM',
+        title: 'Loadsheet, Balance & Extra Fuel / Time',
+        target: 'weights',
+        targetLabel: 'Open Load & Fuel',
         chips: [
-          { label: 'Thrust', value: depOps.thrustSetting, tone: 'accent' },
-          { label: 'NADP', value: depOps.noiseAbatement },
           {
-            label: 'Special Ops',
-            value: depOps.specialProcedures.length > 0 ? `${depOps.specialProcedures.length} ACTIVE` : 'NONE',
-            tone: depOps.specialProcedures.length > 0 ? 'warn' : 'ok',
+            label: 'Est. TOW',
+            value: `${flight.weights.estTow.toLocaleString()} ${shortUnit}`,
+            tone: towMargin < 0 ? 'danger' : 'accent',
           },
+          { label: 'MACTOW / Trim', value: `${balance.towCg.toFixed(1)}% · ${balance.trimCompact}` },
+          { label: 'Block Fuel', value: `${flight.fuel.blockFuel.toLocaleString()} ${shortUnit}` },
           {
-            label: 'Non-Standard',
-            value: depOps.nonStandardOps.length > 0 ? `${depOps.nonStandardOps.length} ACTIVE` : 'NONE',
-            tone: depOps.nonStandardOps.length > 0 ? 'warn' : 'ok',
+            label: 'Extra Fuel & Time',
+            value: `${flight.fuel.extraFuel.toLocaleString()} ${shortUnit} (${extraTimeStr})`,
+            tone: flight.fuel.extraFuel > 0 ? 'ok' : 'default',
           },
         ],
-        bullets: opsBullets,
+        bullets: loadBullets,
       },
       {
         stepKey: 'dep-eop',
@@ -466,7 +484,7 @@ export function buildDetailedBriefing(input: DetailedBriefingInput): DetailedBri
         isEmergency: true,
         title: 'Take Off Emergency Briefing (RTO, EOSID & Return)',
         target: 'eop',
-        targetLabel: 'Open EOP',
+        targetLabel: 'Open Emergency',
         chips: [
           {
             label: 'RTO Stop Margin',
@@ -484,29 +502,33 @@ export function buildDetailedBriefing(input: DetailedBriefingInput): DetailedBri
         bullets: eopBullets,
       },
       {
-        stepKey: 'dep-tem',
+        stepKey: 'dep-ops',
         idx: '05',
         role: 'PF / PM',
-        title: 'Identified Threats, Mitigations & Miscellaneous',
+        title: 'Taxi, Automation, Special / Non-Standard Ops, TEM & Misc',
         target: 'ops',
-        targetLabel: 'Open TEM',
+        targetLabel: 'Open Ops & TEM',
         chips: [
+          { label: 'Thrust / NADP', value: `${depOps.thrustSetting} · ${depOps.noiseAbatement}`, tone: 'accent' },
+          {
+            label: 'Special / Non-Std',
+            value:
+              depOps.specialProcedures.length + depOps.nonStandardOps.length > 0
+                ? `${depOps.specialProcedures.length + depOps.nonStandardOps.length} ACTIVE`
+                : 'STANDARD',
+            tone: depOps.specialProcedures.length + depOps.nonStandardOps.length > 0 ? 'warn' : 'ok',
+          },
           {
             label: 'TEM Reviewed',
             value: `${briefedThreats} / ${threats.length}`,
             tone: briefedThreats === threats.length ? 'ok' : 'accent',
           },
           {
-            label: 'High Priority',
-            value: String(highThreats),
-            tone: highThreats > 0 ? 'danger' : 'ok',
-          },
-          {
             label: 'Miscellaneous',
             value: depOps.miscellaneousNotes.trim() ? 'NOTE SET' : 'STANDARD',
           },
         ],
-        bullets: buildThreatAndMiscBullets(threats, mitigatedIds, depOps.miscellaneousNotes),
+        bullets: opsAndTemBullets,
       },
     ];
   }
@@ -537,20 +559,28 @@ export function buildDetailedBriefing(input: DetailedBriefingInput): DetailedBri
   const trl = arrAtis?.transitionLevel || flight.destination.transitionLevel;
   const holdMargin = flight.fuel.estLandingFuel - missed.decisionFuel;
   const extraDestTimeStr = formatBufferMin(Math.max(0, holdMargin), flight.fuel.avgFuelFlow);
+  const ldwMargin = flight.weights.maxLdw - flight.weights.estLdw;
 
   const arrWxChips: BriefingChip[] = [
     { label: 'RWY & Len', value: `${rwy} · ${rwyLenM.toLocaleString()} m`, tone: 'accent' },
     { label: 'Surface', value: surface, tone: surface === 'DRY' ? 'ok' : 'warn' },
     {
-      label: 'Stop Margin',
-      value: `${stopMarginM >= 0 ? '+' : ''}${stopMarginM.toLocaleString()} m (${stopMarginSource})`,
-      tone: stopMarginTone,
+      label: 'Category',
+      value: arrMetar.flightCategory,
+      tone:
+        arrMetar.flightCategory === 'VFR'
+          ? 'ok'
+          : arrMetar.flightCategory === 'MVFR'
+          ? 'accent'
+          : arrMetar.flightCategory === 'IFR'
+          ? 'warn'
+          : 'danger',
     },
     { label: 'QNH', value: arrMetar.qnhHpa ? `${arrMetar.qnhHpa} hPa` : '----' },
     {
-      label: 'Extra Fuel & Time',
-      value: `${holdMargin >= 0 ? '+' : ''}${holdMargin.toLocaleString()} ${shortUnit} (${extraDestTimeStr})`,
-      tone: holdMargin < 0 ? 'danger' : holdMargin < 500 ? 'warn' : 'ok',
+      label: 'Stop Margin',
+      value: `${stopMarginM >= 0 ? '+' : ''}${stopMarginM.toLocaleString()} m (${stopMarginSource})`,
+      tone: stopMarginTone,
     },
   ];
 
@@ -587,13 +617,8 @@ export function buildDetailedBriefing(input: DetailedBriefingInput): DetailedBri
         } · Stop Margin ${stopMarginM >= 0 ? '+' : ''}${stopMarginM.toLocaleString()} m (${stopMarginSource}).`
       : `RWY ${rwy} (${rwyLenM.toLocaleString()} m, ${surface}) · Est. Factored LDR ~${estStop.requiredM.toLocaleString()} m · Stop Margin ${
           stopMarginM >= 0 ? '+' : ''
-        }${stopMarginM.toLocaleString()} m (${stopMarginSource}) · Est. LDW ${flight.weights.estLdw.toLocaleString()} / MLW ${flight.weights.maxLdw.toLocaleString()} ${shortUnit}.`,
-    tone:
-      stopMarginTone === 'danger' || flight.weights.estLdw > flight.weights.maxLdw
-        ? 'danger'
-        : stopMarginTone === 'warn'
-        ? 'warn'
-        : 'default',
+        }${stopMarginM.toLocaleString()} m (${stopMarginSource}).`,
+    tone: stopMarginTone === 'danger' ? 'danger' : stopMarginTone === 'warn' ? 'warn' : 'default',
   });
   if (criticalNotams.length > 0) {
     arrWxBullets.push({
@@ -605,7 +630,7 @@ export function buildDetailedBriefing(input: DetailedBriefingInput): DetailedBri
       tone: criticalNotams.some((n) => n.severity === 'high') ? 'danger' : 'warn',
     });
   }
-  if (flight.remarks.length > 0) {
+  if ((flight.remarks || []).length > 0) {
     arrWxBullets.push({
       label: 'Dispatch RMK',
       text: flight.remarks.slice(0, 2).join(' · '),
@@ -633,7 +658,60 @@ export function buildDetailedBriefing(input: DetailedBriefingInput): DetailedBri
     },
   ];
 
-  const arrOpsBullets: BriefingBullet[] = [
+  const arrLoadBullets: BriefingBullet[] = [
+    {
+      label: 'Landing Weight',
+      text: `Est. LDW ${flight.weights.estLdw.toLocaleString()} ${shortUnit} vs. MLW ${flight.weights.maxLdw.toLocaleString()} ${shortUnit} (${
+        ldwMargin >= 0
+          ? `within limits by +${ldwMargin.toLocaleString()} ${shortUnit}`
+          : `OVERWEIGHT by ${Math.abs(ldwMargin).toLocaleString()} ${shortUnit} — review Overweight Landing Procedure`
+      }).`,
+      tone: ldwMargin < 0 ? 'danger' : 'ok',
+    },
+    {
+      label: 'Extra Fuel & Time',
+      text: `Est. Landing Fuel ${flight.fuel.estLandingFuel.toLocaleString()} ${shortUnit} vs. Min Diversion ${missed.decisionFuel.toLocaleString()} ${shortUnit} (ALTN ${flight.fuel.alternateFuel.toLocaleString()} + FINRES ${flight.fuel.finalReserveFuel.toLocaleString()}) → Extra / Holding Margin ${
+        holdMargin >= 0 ? '+' : ''
+      }${holdMargin.toLocaleString()} ${shortUnit} (${extraDestTimeStr}).`,
+      tone: holdMargin < 0 ? 'danger' : holdMargin < 500 ? 'warn' : 'ok',
+    },
+    ...(flight.alternate
+      ? [
+          {
+            label: `Alternate ${flight.alternate.icao}`,
+            text: flight.alternate.metarRaw
+              ? `${flight.alternate.name} — ${flight.alternate.metarRaw}`
+              : `${flight.alternate.name} (RWY ${flight.alternate.plannedRunway || '--'})`,
+          },
+        ]
+      : []),
+  ];
+
+  const gaBullets: BriefingBullet[] = [
+    {
+      label: 'Stabilized Gates',
+      text: 'IMC 1,000 ft AGL / VMC 500 ft AGL — landing configuration set, on glidepath & centerline, VAPP stabilized, thrust spooled. Any deviation → mandatory Go-Around.',
+    },
+    {
+      label: 'G/A Trajectory',
+      text: `Set Missed Approach Altitude ${missedApproachAltFt.toLocaleString()} ft MSL once established on glide. ${
+        missedApproachRouteNotes.trim()
+          ? `Published Routing: ${missedApproachRouteNotes.trim()}`
+          : missed.goAroundSteps.slice(0, 2).join(' ')
+      }`,
+    },
+    {
+      label: 'OEI Go-Around',
+      text: missed.oeiGoAroundNote,
+    },
+    {
+      label: 'Diversion Trigger',
+      text: `Commit to diversion to ${flight.alternate?.icao || 'designated alternate'} before fuel reaches Min Diversion (${missed.decisionFuel.toLocaleString()} ${shortUnit}) — declare MINIMUM FUEL / MAYDAY FUEL as required.`,
+      tone: holdMargin < 0 ? 'danger' : 'default',
+    },
+  ];
+
+  const arrOpsAndTemBullets: BriefingBullet[] = [
     {
       label: 'Guidance & Flaps',
       text: `Approach Guidance: ${arrOps.automationGuidance} · Landing Flaps: ${arrOps.flapsSetting}.`,
@@ -667,42 +745,7 @@ export function buildDetailedBriefing(input: DetailedBriefingInput): DetailedBri
           : 'None — standard SOP configuration.',
       tone: arrOps.nonStandardOps.length > 0 ? 'warn' : 'default',
     },
-  ];
-
-  const gaBullets: BriefingBullet[] = [
-    {
-      label: 'Stabilized Gates',
-      text: 'IMC 1,000 ft AGL / VMC 500 ft AGL — landing configuration set, on glidepath & centerline, VAPP stabilized, thrust spooled. Any deviation → mandatory Go-Around.',
-    },
-    {
-      label: 'G/A Trajectory',
-      text: `Set Missed Approach Altitude ${missedApproachAltFt.toLocaleString()} ft MSL once established on glide. ${
-        missedApproachRouteNotes.trim()
-          ? `Published Routing: ${missedApproachRouteNotes.trim()}`
-          : missed.goAroundSteps.slice(0, 2).join(' ')
-      }`,
-    },
-    {
-      label: 'OEI Go-Around',
-      text: missed.oeiGoAroundNote,
-    },
-    {
-      label: 'Extra Fuel & Time',
-      text: `Est. Landing Fuel ${flight.fuel.estLandingFuel.toLocaleString()} ${shortUnit} vs. Min Diversion ${missed.decisionFuel.toLocaleString()} ${shortUnit} (ALTN ${flight.fuel.alternateFuel.toLocaleString()} + FINRES ${flight.fuel.finalReserveFuel.toLocaleString()}) → Extra / Holding Margin ${
-        holdMargin >= 0 ? '+' : ''
-      }${holdMargin.toLocaleString()} ${shortUnit} (${extraDestTimeStr}).`,
-      tone: holdMargin < 0 ? 'danger' : holdMargin < 500 ? 'warn' : 'ok',
-    },
-    ...(flight.alternate
-      ? [
-          {
-            label: `Alternate ${flight.alternate.icao}`,
-            text: flight.alternate.metarRaw
-              ? `${flight.alternate.name} — ${flight.alternate.metarRaw}`
-              : `${flight.alternate.name} (RWY ${flight.alternate.plannedRunway || '--'})`,
-          },
-        ]
-      : []),
+    ...buildThreatAndMiscBullets(threats, mitigatedIds, arrOps.miscellaneousNotes),
   ];
 
   return [
@@ -710,9 +753,9 @@ export function buildDetailedBriefing(input: DetailedBriefingInput): DetailedBri
       stepKey: 'arr-wx',
       idx: '01',
       role: 'PM',
-      title: `Weather, ATIS, Runway & Extra Fuel / Time (${flight.destination.icao})`,
+      title: `Weather, ATIS & Runway Condition (${flight.destination.icao})`,
       target: 'weather',
-      targetLabel: 'Open WX',
+      targetLabel: 'Open WX & RWY',
       chips: arrWxChips,
       bullets: arrWxBullets,
     },
@@ -739,67 +782,72 @@ export function buildDetailedBriefing(input: DetailedBriefingInput): DetailedBri
       bullets: starBullets,
     },
     {
-      stepKey: 'arr-ops',
+      stepKey: 'arr-load',
       idx: '03',
-      role: 'PF',
-      title: 'Guidance, Flaps, Stop Margin, Rollout, Taxi-In & Ops',
-      target: 'ops',
-      targetLabel: 'Open Ops',
-      chips: [
-        { label: 'Flaps', value: arrOps.flapsSetting, tone: 'accent' },
-        { label: 'Autobrake', value: arrOps.autobrake },
-        { label: 'Reverse', value: arrOps.reverseThrust },
-        {
-          label: 'Stop Margin',
-          value: `${stopMarginM >= 0 ? '+' : ''}${stopMarginM.toLocaleString()} m`,
-          tone: stopMarginTone,
-        },
-      ],
-      bullets: arrOpsBullets,
-    },
-    {
-      stepKey: 'arr-ga',
-      idx: '04',
       role: 'PM',
-      title: 'Go-Around Trajectory & Extra Fuel / Time',
-      target: 'eop',
-      targetLabel: 'Open G/A',
+      title: 'Landing Weight, Diversion & Extra Fuel / Time',
+      target: 'weights',
+      targetLabel: 'Open Landing & Fuel',
       chips: [
-        { label: 'MAA', value: `${missedApproachAltFt.toLocaleString()} ft`, tone: 'warn' },
-        { label: 'Min Div', value: `${missed.decisionFuel.toLocaleString()} ${shortUnit}` },
+        {
+          label: 'Est. LDW',
+          value: `${flight.weights.estLdw.toLocaleString()} ${shortUnit}`,
+          tone: ldwMargin < 0 ? 'danger' : 'accent',
+        },
+        {
+          label: 'MLW Margin',
+          value: `${ldwMargin >= 0 ? '+' : ''}${ldwMargin.toLocaleString()} ${shortUnit}`,
+          tone: ldwMargin < 0 ? 'danger' : 'ok',
+        },
+        { label: 'Min Div Fuel', value: `${missed.decisionFuel.toLocaleString()} ${shortUnit}` },
         {
           label: 'Extra Fuel & Time',
           value: `${holdMargin >= 0 ? '+' : ''}${holdMargin.toLocaleString()} ${shortUnit} (${extraDestTimeStr})`,
           tone: holdMargin < 0 ? 'danger' : holdMargin < 500 ? 'warn' : 'ok',
         },
+      ],
+      bullets: arrLoadBullets,
+    },
+    {
+      stepKey: 'arr-ga',
+      idx: '04',
+      role: 'PF',
+      title: 'Go-Around Trajectory, Stabilized Gates & Diversion',
+      target: 'eop',
+      targetLabel: 'Open Go-Around',
+      chips: [
+        { label: 'MAA', value: `${missedApproachAltFt.toLocaleString()} ft`, tone: 'warn' },
+        { label: 'Stabilized', value: '1,000 / 500 ft' },
+        { label: 'Min Div', value: `${missed.decisionFuel.toLocaleString()} ${shortUnit}` },
         ...(flight.alternate ? [{ label: 'ALTN', value: flight.alternate.icao }] : []),
       ],
       bullets: gaBullets,
     },
     {
-      stepKey: 'arr-tem',
+      stepKey: 'arr-ops',
       idx: '05',
       role: 'PF / PM',
-      title: 'Identified Threats, Mitigations & Miscellaneous',
+      title: 'Landing Config, Taxi-In, Special / Non-Standard Ops, TEM & Misc',
       target: 'ops',
-      targetLabel: 'Open TEM',
+      targetLabel: 'Open Ops & TEM',
       chips: [
+        { label: 'Flaps / Brake', value: `${arrOps.flapsSetting} · ${arrOps.autobrake}`, tone: 'accent' },
+        {
+          label: 'Stop Margin',
+          value: `${stopMarginM >= 0 ? '+' : ''}${stopMarginM.toLocaleString()} m`,
+          tone: stopMarginTone,
+        },
         {
           label: 'TEM Reviewed',
           value: `${briefedThreats} / ${threats.length}`,
           tone: briefedThreats === threats.length ? 'ok' : 'accent',
         },
         {
-          label: 'High Priority',
-          value: String(highThreats),
-          tone: highThreats > 0 ? 'danger' : 'ok',
-        },
-        {
           label: 'Miscellaneous',
           value: arrOps.miscellaneousNotes.trim() ? 'NOTE SET' : 'STANDARD',
         },
       ],
-      bullets: buildThreatAndMiscBullets(threats, mitigatedIds, arrOps.miscellaneousNotes),
+      bullets: arrOpsAndTemBullets,
     },
   ];
 }

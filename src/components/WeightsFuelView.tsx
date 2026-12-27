@@ -8,6 +8,7 @@ import {
 } from '../engine/aircraftProfiles';
 
 interface WeightsFuelViewProps {
+  phase?: 'departure' | 'arrival';
   flight: FlightPlan;
 }
 
@@ -23,7 +24,7 @@ function signedNum(n: number): string {
   return `${n >= 0 ? '+' : ''}${n.toLocaleString()}`;
 }
 
-export function WeightsFuelView({ flight }: WeightsFuelViewProps) {
+export function WeightsFuelView({ phase = 'departure', flight }: WeightsFuelViewProps) {
   const [copiedAcars, setCopiedAcars] = useState(false);
   const [copiedChipId, setCopiedChipId] = useState<string | null>(null);
 
@@ -246,12 +247,21 @@ export function WeightsFuelView({ flight }: WeightsFuelViewProps) {
       ];
 
   const hasLmc = lmcPaxDelta !== 0 || lmcCargoDelta !== 0;
+  const isArr = phase === 'arrival';
+  const holdingMin =
+    f.avgFuelFlow > 0 && stats.holdingMargin > 0
+      ? Math.round((stats.holdingMargin / f.avgFuelFlow) * 60)
+      : 0;
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
       <div className="section-head">
         <div>
-          <h1 className="section-title">Final Loadsheet — Weight, Balance & Fuel</h1>
+          <h1 className="section-title">
+            {isArr
+              ? `Landing Weight, Fuel & Loadsheet — ${flight.destination.icao}`
+              : 'Final Loadsheet — Weight, Balance & Fuel'}
+          </h1>
           <div className="section-sub">
             {flight.callsign} · {flight.aircraftName} ({flight.registration}) ·{' '}
             {stats.balance.profile.label} · Units {u}
@@ -268,6 +278,80 @@ export function WeightsFuelView({ flight }: WeightsFuelViewProps) {
           {copiedAcars ? 'Copied ACARS' : 'Copy ACARS'}
         </button>
       </div>
+
+      {/* Arrival Mode: Compact Landing Weight vs MLW & Holding/Diversion Fuel Strip */}
+      {isArr && (
+        <section className="panel" aria-label="Arrival Landing Weight and Fuel Decision">
+          <div className="panel-bar">
+            <span className="panel-bar-title">
+              Arrival Landing Weight &amp; Fuel Decision — {flight.destination.icao}
+            </span>
+            <span
+              className={`tag ${
+                stats.ldwMargin < 0 || stats.holdingMargin < 0 ? 'tag-danger' : 'tag-ok'
+              }`}
+            >
+              {stats.ldwMargin < 0
+                ? 'OVER MLW'
+                : stats.holdingMargin < 0
+                ? 'BELOW MIN DIV'
+                : 'WITHIN LIMITS'}
+            </span>
+          </div>
+          <div className="split-4" style={{ border: 'none', borderRadius: 0 }}>
+            <div className="grid-cell">
+              <span className="k-label">Est. Landing Weight</span>
+              <span
+                className="k-value"
+                style={{ color: stats.ldwMargin < 0 ? 'var(--danger)' : 'var(--accent)' }}
+              >
+                {stats.effLdw.toLocaleString()} {shortUnit}
+              </span>
+              <span className="k-note">
+                MLW {w.maxLdw.toLocaleString()} ({signedNum(stats.ldwMargin)} margin)
+              </span>
+            </div>
+            <div className="grid-cell">
+              <span className="k-label">Est. Landing Fuel</span>
+              <span className="k-value">
+                {f.estLandingFuel.toLocaleString()} {shortUnit}
+              </span>
+              <span className="k-note">
+                Block {f.blockFuel.toLocaleString()} − Trip {f.tripFuel.toLocaleString()}
+              </span>
+            </div>
+            <div className="grid-cell">
+              <span className="k-label">Min Diversion Fuel</span>
+              <span className="k-value">
+                {stats.minDiversion.toLocaleString()} {shortUnit}
+              </span>
+              <span className="k-note">
+                ALTN {f.alternateFuel.toLocaleString()} + FINRES {f.finalReserveFuel.toLocaleString()}
+                {flight.alternate ? ` (${flight.alternate.icao})` : ''}
+              </span>
+            </div>
+            <div className="grid-cell">
+              <span className="k-label">Extra / Holding Fuel &amp; Time</span>
+              <span
+                className="k-value"
+                style={{
+                  color:
+                    stats.holdingMargin < 0
+                      ? 'var(--danger)'
+                      : stats.holdingMargin < 500
+                      ? 'var(--warn)'
+                      : 'var(--ok)',
+                }}
+              >
+                {signedNum(stats.holdingMargin)} {shortUnit}
+              </span>
+              <span className="k-note">
+                {holdingMin > 0 ? `+${holdingMin} min holding buffer` : 'No holding margin'}
+              </span>
+            </div>
+          </div>
+        </section>
+      )}
 
       {/* Main Split: Lean Final Loadsheet (Left) + CG Envelope & Quick FMS Copy (Right) */}
       <div className="ls-layout">

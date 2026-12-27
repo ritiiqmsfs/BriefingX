@@ -34,14 +34,14 @@ const TOUR_STEPS: TourStep[] = [
   {
     id: 'welcome',
     badge: 'STEP 1 · STRUCTURED PF / PM FLOW',
-    title: 'Welcome to BriefingX',
+    title: 'Welcome to BriefingX v2.0',
     description:
-      'BriefingX follows real airline Departure & Arrival Briefing SOPs — step by step from Weather & Fuel through SID/STAR, Ops & TEM, Abnormal/Go-Around, and Loadsheet.',
+      'BriefingX follows real airline Departure & Arrival Briefing SOPs — ordered 1:1 from Weather & Runway through SID/STAR, Load & Fuel, Emergency/Go-Around, and Ops & TEM.',
     bullets: [
-      'Left Icon Rail: Brief (5-Step Flow & Detailed Briefing), WX (Weather, TLR, Runway & NOTAMs), SID/STAR (Map, Minima & Enroute), Ops (Taxi, Config & TEM), EOP/G/A (Abnormal), and Load (Final Loadsheet).',
-      'Top Bar: Switch Departure ↔ Arrival anytime, change your SimBrief Pilot ID, or sync a new OFP in one click.',
+      'Top Navigation Bar: Brief (5-Step Flow & Detailed Briefing) followed sequentially by 01 WX & RWY, 02 SID/STAR, 03 Load/Landing & Fuel, 04 Emergency/Go-Around, and 05 Ops & TEM.',
+      'Header Context Bar: Switch Departure ↔ Arrival anytime, see your active airline logo centered, change your SimBrief Pilot ID, or toggle Dark/Bright mode & Settings.',
     ],
-    targetSelector: '.bx-rail',
+    targetSelector: '.bx-subnav',
     navSection: 'overview',
     icon: <Gauge size={18} color="var(--accent)" />,
   },
@@ -52,7 +52,7 @@ const TOUR_STEPS: TourStep[] = [
     description:
       'Enter your SimBrief Username or numeric Pilot ID once — BriefingX saves it locally and automatically loads your latest flight plan every time the app starts.',
     bullets: [
-      'Generates Departure & Arrival briefings directly from your active SimBrief OFP.',
+      'Generates Departure & Arrival briefings directly from your active SimBrief OFP, including TLR speeds/margins, NOTAMs, and operator airline logo.',
       'Click "Refresh OFP" in the top-right bar anytime after generating a new flight plan in SimBrief.',
     ],
     targetSelector: '#topbar-refresh-ofp-btn',
@@ -61,13 +61,13 @@ const TOUR_STEPS: TourStep[] = [
   },
   {
     id: 'weather',
-    badge: 'STEP 3 · WEATHER, RUNWAY & NOTAMS',
+    badge: 'STEP 3 · 01 WX & RWY',
     title: 'SimBrief TLR, METAR, Live ATIS & NOTAMs',
     description:
-      'Review live decoded weather, real SimBrief TLR runway performance, meteorological windbarbs, extra fuel buffer, and airport NOTAMs.',
+      'Start every briefing with decoded weather, real SimBrief TLR runway performance, meteorological windbarbs, stop margins, and airport NOTAMs.',
     bullets: [
       'Runway Briefing & TLR: Reads SimBrief V1/VR/V2, FLEX, VREF, flaps, autobrake & stop margins automatically (SIMBRIEF TLR vs. ESTIMATED), with DRY/WET/CONTAM & windbarb.',
-      'METAR, ATIS & NOTAMs: Click any METAR token for a plain-English decode across Real World, VATSIM, IVAO, or SayIntentions.AI, plus collapsible Airport NOTAMs & Dispatch Remarks.',
+      'METAR, ATIS & NOTAMs: Click any METAR token for a plain-English decode across Real World, VATSIM, IVAO, or SayIntentions.AI, plus Airport NOTAMs & Dispatch Remarks.',
     ],
     targetSelector: '#nav-weather',
     navSection: 'weather',
@@ -75,10 +75,10 @@ const TOUR_STEPS: TourStep[] = [
   },
   {
     id: 'procedures',
-    badge: 'STEP 4 · SID / STAR, MINIMA & ENROUTE',
+    badge: 'STEP 4 · 02 SID / STAR & ENROUTE',
     title: 'Interactive Map, Safe Altitudes & Enroute Profile',
     description:
-      'Inspect your departure SID (Init Stop Alt, TA, MSA/MORA) or arrival STAR with Approach Minima (ILS CAT I–III / RNP / LOC) and your Enroute Profile.',
+      'Inspect your departure SID (1st Cleared Alt, TA, MSA/MORA) or arrival STAR with Approach Minima (ILS CAT I–III / RNP / LOC) and your Enroute Profile.',
     bullets: [
       'Zoom & Pan smoothly, toggle 10/20/30 NM DME rings, switch Clean Map / Topo terrain, or click ⤢ to expand fullscreen.',
       'Hover or click any waypoint for crossing altitudes, speeds, tracks & distances, and check Avg Wind, ISA Dev, Tropopause & Step Climbs under Filed Route.',
@@ -88,17 +88,17 @@ const TOUR_STEPS: TourStep[] = [
     icon: <Compass size={18} color="var(--accent)" />,
   },
   {
-    id: 'ops-loadsheet',
-    badge: 'STEP 5 · OPS, TEM & FINAL LOADSHEET',
-    title: 'Taxi, Landing Config, Threats & Loadsheet',
+    id: 'load-ops',
+    badge: 'STEP 5 · 03 LOAD, 04 EMERGENCY & 05 OPS / TEM',
+    title: 'Loadsheet, Emergency Briefing & TEM',
     description:
-      'Brief automation, taxi hotspots, landing flaps/autobrake/reverse, auto-detected TEM Threats & Mitigations, and review your lean Final Loadsheet.',
+      'Review weights & extra fuel/time (03), brief RTO/EOSID or Go-Around (04), and conclude with Taxi, Special/Non-Standard Ops, Threats & Miscellaneous (05).',
     bullets: [
-      'Ops & TEM: Auto-detected weather, wind, runway, terrain, fuel & critical NOTAM threats with mitigations + custom crew threats.',
-      'Final Loadsheet: Essential PAX, ZFW/TOW/LDW limits, interactive LMC, aircraft-specific CG/MAC Envelope, and one-click FMS & ACARS copy.',
+      '03 Load & Fuel / Landing & Fuel: Essential PAX, ZFW/TOW/LDW limits, Arrival MLW & holding buffer, interactive LMC, CG/MAC Envelope, and one-click FMS & ACARS copy.',
+      '04 Emergency & 05 Ops / TEM: Aircraft-family RTO/EOSID & Go-Around SOPs, T.O. Runway Intersection, Special vs. Non-Standard Ops, auto-detected TEM threats, and Miscellaneous notes.',
     ],
-    targetSelector: '#nav-ops',
-    navSection: 'ops',
+    targetSelector: '#nav-weights',
+    navSection: 'weights',
     icon: <Scale size={18} color="var(--accent)" />,
   },
   {
@@ -106,7 +106,7 @@ const TOUR_STEPS: TourStep[] = [
     badge: 'STEP 6 · SETTINGS, SECURITY & UPDATES',
     title: 'Preferences, Encrypted Keys & Auto-Updates',
     description:
-      'Customize Dark/Bright mode, connect optional API keys securely, and stay up to date automatically.',
+      'Customize Dark/Bright mode, connect optional API keys securely, and stay up to date automatically from the top-right bar.',
     bullets: [
       'OS Credential Vault: Optional SayIntentions.AI & ATIS Relay keys are encrypted with Windows DPAPI (never stored in plaintext).',
       'Silent Auto-Updates: New builds download automatically on launch, show a 5-second restart countdown, and open the Changelog after relaunch.',

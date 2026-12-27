@@ -145,9 +145,9 @@ function BriefingXEmblem() {
     <img
       src="./icon.png"
       alt="BriefingX"
-      width={36}
-      height={36}
-      style={{ display: 'block', borderRadius: 8 }}
+      width={32}
+      height={32}
+      style={{ display: 'block', borderRadius: 6 }}
     />
   );
 }
@@ -592,133 +592,29 @@ export function App() {
   const isDep = phase === 'departure';
   const currentMetar = isDep ? depMetar : arrMetar;
   const activeRunway = isDep ? depRunway : arrRunway;
+  const phaseChecked = briefingChecked[phase];
+  const phaseStepKeys = isDep
+    ? ['dep-wx', 'dep-sid', 'dep-load', 'dep-eop', 'dep-ops']
+    : ['arr-wx', 'arr-star', 'arr-load', 'arr-ga', 'arr-ops'];
+  const completedStepCount = phaseStepKeys.filter((k) => phaseChecked[k]).length;
 
   return (
     <div className="bx-shell">
-      {/* Far-Left Aerospace Icon Rail — Ordered in True Cockpit Briefing Sequence */}
-      <aside className="bx-rail" aria-label="Workspace Rail">
-        <div className="rail-logo" title="BriefingX">
-          <BriefingXEmblem />
-        </div>
-
-        <nav className="rail-nav">
-          <button
-            id="nav-overview"
-            type="button"
-            className={`rail-btn ${section === 'overview' ? 'active' : ''}`}
-            onClick={() => navigateTo('overview')}
-            disabled={!flight}
-            title="5-Step PF/PM Briefing Flow"
-          >
-            <Gauge size={19} />
-            <span className="rail-btn-label">Brief</span>
-          </button>
-
-          <button
-            id="nav-weather"
-            type="button"
-            className={`rail-btn ${section === 'weather' ? 'active' : ''}`}
-            onClick={() => navigateTo('weather')}
-            disabled={!flight}
-            title="Weather, ATIS & Runway Performance"
-          >
-            <CloudRain size={19} />
-            <span className="rail-btn-label">WX</span>
-          </button>
-
-          <button
-            id="nav-procedures"
-            type="button"
-            className={`rail-btn ${section === 'procedures' ? 'active' : ''}`}
-            onClick={() => navigateTo('procedures')}
-            disabled={!flight}
-            title={isDep ? 'SID, Safe Altitudes & Route' : 'STAR, Approach & Minima'}
-          >
-            <Compass size={19} />
-            <span className="rail-btn-label">{isDep ? 'SID' : 'STAR'}</span>
-          </button>
-
-          <button
-            id="nav-ops"
-            type="button"
-            className={`rail-btn ${section === 'ops' ? 'active' : ''}`}
-            onClick={() => navigateTo('ops')}
-            disabled={!flight}
-            title={
-              isDep
-                ? 'Taxi-Out, Automation, Special Ops & TEM'
-                : 'Landing Config, Rollout, Taxi-In & TEM'
-            }
-          >
-            <ClipboardCheck size={19} />
-            <span className="rail-btn-label">Ops</span>
-          </button>
-
-          <button
-            id="nav-eop"
-            type="button"
-            className={`rail-btn ${section === 'eop' ? 'active' : ''}`}
-            onClick={() => navigateTo('eop')}
-            disabled={!flight}
-            title={isDep ? 'RTO & Engine Out Procedures' : 'Missed Approach & Go-Around'}
-          >
-            <ShieldAlert size={19} />
-            <span className="rail-btn-label">{isDep ? 'EOP' : 'G/A'}</span>
-          </button>
-
-          <button
-            id="nav-weights"
-            type="button"
-            className={`rail-btn ${section === 'weights' ? 'active' : ''}`}
-            onClick={() => navigateTo('weights')}
-            disabled={!flight}
-            title="Final Loadsheet — Weights, Balance & Fuel"
-          >
-            <Scale size={19} />
-            <span className="rail-btn-label">Load</span>
-          </button>
-        </nav>
-
-        <div className="rail-bottom">
-          <button
-            id="theme-toggle-btn"
-            type="button"
-            className="rail-btn"
-            style={{ height: 44 }}
-            onClick={() =>
-              updateSettings({ theme: settings.theme === 'dark' ? 'light' : 'dark' })
-            }
-            title={settings.theme === 'dark' ? 'Switch to Bright Mode' : 'Switch to Dark Mode'}
-            aria-label="Toggle Bright or Dark Mode"
-          >
-            {settings.theme === 'dark' ? <Sun size={18} /> : <Moon size={18} />}
-          </button>
-
-          <button
-            id="open-settings-btn"
-            type="button"
-            className="rail-btn"
-            style={{ height: 44 }}
-            onClick={() => {
-              setImportOpen(false);
-              setChangelogOpen(false);
-              setTutorialOpen(false);
-              setSettingsOpen(true);
-            }}
-            title="Settings & Auto-Updates"
-            aria-label="Open Settings"
-          >
-            <Settings size={18} />
-            {updaterState?.status === 'downloaded' && <span className="rail-update-dot" />}
-          </button>
-        </div>
-      </aside>
-
-      {/* Main Workspace Column */}
-      <div className="bx-workspace">
-        {/* Single-Row Architectural Top Bar */}
+      {/* 2-Row Aerospace EFB Top Header: Row 1 Context + Centered Airline Logo · Row 2 Sequential Briefing Tabs */}
+      <div className="bx-header-shell">
         <header className="bx-topbar">
           <div className="topbar-left">
+            <button
+              id="brand-home-btn"
+              type="button"
+              className="topbar-brand-btn"
+              onClick={() => (flight ? navigateTo('overview') : undefined)}
+              title="BriefingX"
+              aria-label="BriefingX Home"
+            >
+              <BriefingXEmblem />
+            </button>
+
             <button
               id="open-import-btn"
               type="button"
@@ -794,9 +690,164 @@ export function App() {
               <RefreshCw size={13} className={isImportingOfp ? 'spin' : ''} />
               {isImportingOfp ? 'Syncing...' : 'Refresh OFP'}
             </button>
+            <button
+              id="theme-toggle-btn"
+              type="button"
+              className="topbar-icon-btn"
+              onClick={() =>
+                updateSettings({ theme: settings.theme === 'dark' ? 'light' : 'dark' })
+              }
+              title={settings.theme === 'dark' ? 'Switch to Bright Mode' : 'Switch to Dark Mode'}
+              aria-label="Toggle Bright or Dark Mode"
+            >
+              {settings.theme === 'dark' ? <Sun size={16} /> : <Moon size={16} />}
+            </button>
+            <button
+              id="open-settings-btn"
+              type="button"
+              className="topbar-icon-btn"
+              onClick={() => {
+                setImportOpen(false);
+                setChangelogOpen(false);
+                setTutorialOpen(false);
+                setSettingsOpen(true);
+              }}
+              title="Settings & Auto-Updates"
+              aria-label="Open Settings"
+            >
+              <Settings size={16} />
+              {updaterState?.status === 'downloaded' && <span className="topbar-update-dot" />}
+            </button>
           </div>
         </header>
 
+        {/* Row 2: Horizontal Sequential Briefing Navigation (1:1 Cockpit Speaking Order) */}
+        <nav className="bx-subnav" aria-label="Briefing Sections">
+          <div className="bx-subnav-inner">
+            <button
+              id="nav-overview"
+              type="button"
+              className={`subnav-tab is-master ${section === 'overview' ? 'active' : ''}`}
+              onClick={() => navigateTo('overview')}
+              disabled={!flight}
+              title="Master PF / PM Briefing Flow & Detailed Briefing"
+            >
+              <Gauge size={15} />
+              <span>Brief</span>
+              {flight && (
+                <span
+                  className={`subnav-progress-pill ${completedStepCount === 5 ? 'is-done' : ''}`}
+                >
+                  {completedStepCount}/5
+                </span>
+              )}
+            </button>
+
+            <span className="subnav-divider" aria-hidden="true" />
+
+            <button
+              id="nav-weather"
+              type="button"
+              className={`subnav-tab ${section === 'weather' ? 'active' : ''} ${
+                phaseChecked[isDep ? 'dep-wx' : 'arr-wx'] ? 'is-briefed' : ''
+              }`}
+              onClick={() => navigateTo('weather')}
+              disabled={!flight}
+              title="01 — Weather, ATIS, NOTAMs & Runway Performance"
+            >
+              <span className="subnav-step-num">01</span>
+              <CloudRain size={15} />
+              <span>WX &amp; RWY</span>
+              {phaseChecked[isDep ? 'dep-wx' : 'arr-wx'] && <span className="subnav-done-dot" />}
+            </button>
+
+            <button
+              id="nav-procedures"
+              type="button"
+              className={`subnav-tab ${section === 'procedures' ? 'active' : ''} ${
+                phaseChecked[isDep ? 'dep-sid' : 'arr-star'] ? 'is-briefed' : ''
+              }`}
+              onClick={() => navigateTo('procedures')}
+              disabled={!flight}
+              title={
+                isDep
+                  ? '02 — SID, Safe Altitudes, Map & Enroute'
+                  : '02 — STAR, Approach Minima & Map'
+              }
+            >
+              <span className="subnav-step-num">02</span>
+              <Compass size={15} />
+              <span>{isDep ? 'SID & Route' : 'STAR & Appr.'}</span>
+              {phaseChecked[isDep ? 'dep-sid' : 'arr-star'] && <span className="subnav-done-dot" />}
+            </button>
+
+            <button
+              id="nav-weights"
+              type="button"
+              className={`subnav-tab ${section === 'weights' ? 'active' : ''} ${
+                phaseChecked[isDep ? 'dep-load' : 'arr-load'] ? 'is-briefed' : ''
+              }`}
+              onClick={() => navigateTo('weights')}
+              disabled={!flight}
+              title={
+                isDep
+                  ? '03 — Final Loadsheet, Balance & Extra Fuel / Time'
+                  : '03 — Landing Weight vs MLW, Diversion & Extra Fuel / Time'
+              }
+            >
+              <span className="subnav-step-num">03</span>
+              <Scale size={15} />
+              <span>{isDep ? 'Load & Fuel' : 'Landing & Fuel'}</span>
+              {phaseChecked[isDep ? 'dep-load' : 'arr-load'] && (
+                <span className="subnav-done-dot" />
+              )}
+            </button>
+
+            <button
+              id="nav-eop"
+              type="button"
+              className={`subnav-tab ${section === 'eop' ? 'active' : ''} ${
+                phaseChecked[isDep ? 'dep-eop' : 'arr-ga'] ? 'is-briefed' : ''
+              }`}
+              onClick={() => navigateTo('eop')}
+              disabled={!flight}
+              title={
+                isDep
+                  ? '04 — Take Off Emergency Briefing (RTO, EOSID & Return)'
+                  : '04 — Go-Around, Missed Approach & Diversion'
+              }
+            >
+              <span className="subnav-step-num">04</span>
+              <ShieldAlert size={15} />
+              <span>{isDep ? 'Emergency' : 'Go-Around'}</span>
+              {phaseChecked[isDep ? 'dep-eop' : 'arr-ga'] && <span className="subnav-done-dot" />}
+            </button>
+
+            <button
+              id="nav-ops"
+              type="button"
+              className={`subnav-tab ${section === 'ops' ? 'active' : ''} ${
+                phaseChecked[isDep ? 'dep-ops' : 'arr-ops'] ? 'is-briefed' : ''
+              }`}
+              onClick={() => navigateTo('ops')}
+              disabled={!flight}
+              title={
+                isDep
+                  ? '05 — Taxi, Automation, Special/Non-Standard Ops, TEM & Misc'
+                  : '05 — Landing Config, Taxi-In, Special/Non-Standard Ops, TEM & Misc'
+              }
+            >
+              <span className="subnav-step-num">05</span>
+              <ClipboardCheck size={15} />
+              <span>Ops &amp; TEM</span>
+              {phaseChecked[isDep ? 'dep-ops' : 'arr-ops'] && <span className="subnav-done-dot" />}
+            </button>
+          </div>
+        </nav>
+      </div>
+
+      {/* Full-Width Workspace Column */}
+      <div className="bx-workspace">
         {/* Main Content Canvas */}
         <main className="bx-content">
           {/* Auto-Update Strip (downloading progress) */}
@@ -1000,7 +1051,9 @@ export function App() {
                 />
               )}
 
-              {section === 'weights' && <WeightsFuelView key={flight.id} flight={flight} />}
+              {section === 'weights' && (
+                <WeightsFuelView key={flight.id} phase={phase} flight={flight} />
+              )}
             </>
           )}
         </main>

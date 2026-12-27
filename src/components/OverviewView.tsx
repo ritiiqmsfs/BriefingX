@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Check, ChevronRight, Copy, Scale, ShieldAlert } from 'lucide-react';
+import { Check, ChevronRight, Copy, ShieldAlert } from 'lucide-react';
 import type {
   ApproachMinimaConfig,
   ArrivalMissedApproachPlan,
@@ -203,55 +203,59 @@ export function OverviewView({
       ? 'tag-warn'
       : 'tag-danger';
 
+  const extraDepMin =
+    flight.fuel.avgFuelFlow > 0 && flight.fuel.extraFuel > 0
+      ? Math.round((flight.fuel.extraFuel / flight.fuel.avgFuelFlow) * 60)
+      : 0;
+  const extraArrMin =
+    flight.fuel.avgFuelFlow > 0 && holdMargin > 0
+      ? Math.round((holdMargin / flight.fuel.avgFuelFlow) * 60)
+      : 0;
+  const ldwMargin = flight.weights.maxLdw - flight.weights.estLdw;
+  const towMargin = flight.weights.maxTow - flight.weights.estTow;
+
   const steps: BriefingFlowItem[] = isDep
     ? [
         {
           key: 'dep-wx',
           idx: '01',
-          title: `Weather, Runway & Fuel Buffer (${flight.origin.icao})`,
-          badge: metar.flightCategory,
+          title: `Weather, ATIS & Runway Performance (${flight.origin.icao})`,
+          badge: `${metar.flightCategory} · RWY ${activeRwy || '--'}${
+            depOps.takeoffIntersection && depOps.takeoffIntersection !== 'Full Length'
+              ? ` (${depOps.takeoffIntersection})`
+              : ''
+          }`,
           badgeTone: catBadgeTone,
           summary: `${metar.windSummary} · QNH ${metar.qnhHpa ?? '----'} hPa${
             atis?.infoLetter ? ` · Info ${atis.infoLetter}` : ''
-          } · Extra Fuel ${flight.fuel.extraFuel.toLocaleString()} ${unit}`,
+          }${flight.tlrTakeoff?.v1 ? ` · TLR V1 ${flight.tlrTakeoff.v1} / VR ${flight.tlrTakeoff.vr ?? '--'} / V2 ${flight.tlrTakeoff.v2 ?? '--'}` : ''}`,
           target: 'weather',
         },
         {
           key: 'dep-sid',
           idx: '02',
-          title: `Runway, SID & Safe Altitudes (${flight.sid.ident})`,
-          badge: `RWY ${activeRwy || '--'}${
-            depOps.takeoffIntersection && depOps.takeoffIntersection !== 'Full Length'
-              ? ` · ${depOps.takeoffIntersection}`
-              : ''
-          }`,
+          title: `SID, Safe Altitudes & Enroute (${flight.sid.ident})`,
+          badge: `INIT ${flight.sid.initialClimbOrDescFt.toLocaleString()} FT`,
           badgeTone: 'tag-accent',
-          summary: `Init Stop ${flight.sid.initialClimbOrDescFt.toLocaleString()} ft · TA ${flight.origin.transitionAltFt.toLocaleString()} ft · MSA ${flight.sid.msaFt.toLocaleString()} ft · ${flight.sid.fixes.length} waypoints`,
+          summary: `RWY ${activeRwy || '--'} · TA ${flight.origin.transitionAltFt.toLocaleString()} ft · MSA ${flight.sid.msaFt.toLocaleString()} ft · ${flight.sid.fixes.length} waypoints · Cruise ${flight.cruiseFl}`,
           target: 'procedures',
         },
         {
-          key: 'dep-ops',
+          key: 'dep-load',
           idx: '03',
-          title: 'Taxi-Out, Automation, Special & Non-Standard Ops',
+          title: 'Loadsheet, Balance & Extra Fuel / Time',
           badge:
-            depOps.specialProcedures.length + depOps.nonStandardOps.length > 0
-              ? `${depOps.specialProcedures.length + depOps.nonStandardOps.length} SPECIAL`
-              : depOps.noiseAbatement,
-          badgeTone:
-            depOps.specialProcedures.length + depOps.nonStandardOps.length > 0
-              ? 'tag-warn'
-              : 'tag-muted',
-          summary: `${depOps.thrustSetting} · ${depOps.automationLevel}${
-            depOps.specialProcedures.length + depOps.nonStandardOps.length > 0
-              ? ` · ${[...depOps.specialProcedures, ...depOps.nonStandardOps].slice(0, 2).join(', ')}`
-              : ''
-          }`,
-          target: 'ops',
+            towMargin < 0
+              ? 'OVERWEIGHT'
+              : `EXTRA ${flight.fuel.extraFuel.toLocaleString()} ${unit}${extraDepMin > 0 ? ` (+${extraDepMin}m)` : ''}`,
+          badgeTone: towMargin < 0 ? 'tag-danger' : 'tag-ok',
+          summary: `${flight.weights.paxCount} PAX · ZFW ${flight.weights.estZfw.toLocaleString()} · TOW ${flight.weights.estTow.toLocaleString()} / ${flight.weights.maxTow.toLocaleString()} · Block ${flight.fuel.blockFuel.toLocaleString()} ${unit}`,
+          target: 'weights',
         },
         {
           key: 'dep-eop',
           idx: '04',
-          title: 'RTO, Engine Out & Return Plan',
+          title: 'Take Off Emergency Briefing (RTO, EOSID & Return)',
           badge: eop.overweightLanding ? 'OVERWEIGHT' : `EO ACCEL ${eop.eoAccelAltFt.toLocaleString()} FT`,
           badgeTone: eop.overweightLanding ? 'tag-danger' : 'tag-warn',
           summary: `${eop.familyLabel} SOP · ${
@@ -262,20 +266,21 @@ export function OverviewView({
           target: 'eop',
         },
         {
-          key: 'dep-tem',
+          key: 'dep-ops',
           idx: '05',
-          title: 'Threats & Mitigation (TEM)',
-          badge: `${briefedThreatsCount}/${threats.length} BRIEFED`,
+          title: 'Taxi, Automation, Special / Non-Standard Ops & TEM',
+          badge: `${briefedThreatsCount}/${threats.length} TEM`,
           badgeTone:
             highThreats.length > 0 && briefedThreatsCount < threats.length
               ? 'tag-danger'
               : briefedThreatsCount === threats.length
               ? 'tag-ok'
               : 'tag-warn',
-          summary:
-            highThreats.length > 0
-              ? `${highThreats.length} high-priority threat(s) detected — review crew mitigations`
-              : `${threats.length} operational item(s) ready for PF / PM threat review`,
+          summary: `${depOps.thrustSetting} · ${depOps.noiseAbatement}${
+            depOps.specialProcedures.length + depOps.nonStandardOps.length > 0
+              ? ` · ${[...depOps.specialProcedures, ...depOps.nonStandardOps].slice(0, 2).join(', ')}`
+              : ''
+          } · ${threats.length} threat(s)`,
           target: 'ops',
         },
       ]
@@ -284,7 +289,7 @@ export function OverviewView({
           key: 'arr-wx',
           idx: '01',
           title: `Weather, ATIS & Runway Condition (${flight.destination.icao})`,
-          badge: metar.flightCategory,
+          badge: `${metar.flightCategory} · RWY ${activeRwy || '--'}`,
           badgeTone: catBadgeTone,
           summary: `${metar.windSummary} · Vis ${metar.visibilitySummary} · QNH ${
             metar.qnhHpa ?? '----'
@@ -303,44 +308,44 @@ export function OverviewView({
           target: 'procedures',
         },
         {
-          key: 'arr-ops',
+          key: 'arr-load',
           idx: '03',
-          title: 'Landing Config, Rollout & Taxi-In',
-          badge: `${arrOps.flapsSetting} · ${arrOps.autobrake}`,
-          badgeTone: 'tag-muted',
-          summary: `${arrOps.reverseThrust} · ${arrOps.plannedVacate}${
-            arrOps.specialProcedures.length + arrOps.nonStandardOps.length > 0
-              ? ` · ${[...arrOps.specialProcedures, ...arrOps.nonStandardOps].slice(0, 2).join(', ')}`
-              : ''
-          }`,
-          target: 'ops',
+          title: 'Landing Weight, Diversion & Extra Fuel / Time',
+          badge:
+            ldwMargin < 0
+              ? 'OVER MLW'
+              : `${holdMargin >= 0 ? '+' : ''}${holdMargin.toLocaleString()} ${unit}${extraArrMin > 0 ? ` (+${extraArrMin}m)` : ''}`,
+          badgeTone: ldwMargin < 0 || holdMargin < 0 ? 'tag-danger' : 'tag-ok',
+          summary: `Est. LDW ${flight.weights.estLdw.toLocaleString()} / MLW ${flight.weights.maxLdw.toLocaleString()} · Landing Fuel ${flight.fuel.estLandingFuel.toLocaleString()} · Min Div ${missed.decisionFuel.toLocaleString()} ${unit}`,
+          target: 'weights',
         },
         {
           key: 'arr-ga',
           idx: '04',
-          title: 'Missed Approach & Diversion Fuel',
+          title: 'Go-Around, Missed Approach & Diversion',
           badge: `MAA ${missedApproachAltFt.toLocaleString()} FT`,
           badgeTone: holdMargin < 0 ? 'tag-danger' : 'tag-warn',
-          summary: `Stabilized 1,000/500 ft · Min Div ${missed.decisionFuel.toLocaleString()} ${unit} · Buffer ${
-            holdMargin >= 0 ? '+' : ''
-          }${holdMargin.toLocaleString()} ${unit}`,
+          summary: `Stabilized 1,000/500 ft · Min Div ${missed.decisionFuel.toLocaleString()} ${unit}${
+            flight.alternate ? ` · ALTN ${flight.alternate.icao}` : ''
+          }`,
           target: 'eop',
         },
         {
-          key: 'arr-tem',
+          key: 'arr-ops',
           idx: '05',
-          title: 'Threats & Go-Around Decision (TEM)',
-          badge: `${briefedThreatsCount}/${threats.length} BRIEFED`,
+          title: 'Landing Config, Taxi-In, Special / Non-Standard Ops & TEM',
+          badge: `${arrOps.flapsSetting} · ${briefedThreatsCount}/${threats.length} TEM`,
           badgeTone:
             highThreats.length > 0 && briefedThreatsCount < threats.length
               ? 'tag-danger'
               : briefedThreatsCount === threats.length
               ? 'tag-ok'
               : 'tag-warn',
-          summary:
-            highThreats.length > 0
-              ? `${highThreats.length} high-priority arrival threat(s) — confirm Go-Around triggers`
-              : `${threats.length} arrival threat / mitigation item(s) ready for crew review`,
+          summary: `${arrOps.autobrake} · ${arrOps.reverseThrust} · ${arrOps.plannedVacate}${
+            arrOps.specialProcedures.length + arrOps.nonStandardOps.length > 0
+              ? ` · ${[...arrOps.specialProcedures, ...arrOps.nonStandardOps].slice(0, 2).join(', ')}`
+              : ''
+          }`,
           target: 'ops',
         },
       ];
@@ -517,32 +522,6 @@ export function OverviewView({
               })}
             </div>
           </section>
-
-          {/* Direct Final Loadsheet & Fuel Reference Bar */}
-          <button
-            type="button"
-            className="panel ledger-row clickable"
-            style={{ borderRadius: 'var(--radius)', padding: '13px 18px' }}
-            onClick={() => onNavigate('weights')}
-          >
-            <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-              <Scale size={17} color="var(--accent)" />
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-                <strong style={{ fontSize: 'var(--fs-base)', fontWeight: 600 }}>
-                  Final Loadsheet & Fuel
-                </strong>
-                <span style={{ fontSize: 'var(--fs-sm)', color: 'var(--text-2)' }}>
-                  {flight.weights.paxCount} PAX · ZFW {flight.weights.estZfw.toLocaleString()} · TOW{' '}
-                  {flight.weights.estTow.toLocaleString()} · Block {flight.fuel.blockFuel.toLocaleString()}{' '}
-                  {unit}
-                </span>
-              </div>
-            </div>
-            <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
-              <span className="tag tag-muted">LOADSHEET · CG</span>
-              <ChevronRight size={17} color="var(--text-3)" />
-            </div>
-          </button>
         </>
       ) : (
         /* Detailed Briefing: Complete 5-Section Aviation English PF/PM Bullet Sheet */
