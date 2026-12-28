@@ -1,6 +1,20 @@
 import { useEffect, useState } from 'react';
-import { BookOpen, Download, FileText, Lock, Moon, RefreshCw, Sun, Trash2, X } from 'lucide-react';
+import {
+  BookOpen,
+  Download,
+  ExternalLink,
+  FileText,
+  Lock,
+  Map,
+  Moon,
+  RefreshCw,
+  Sun,
+  Trash2,
+  X,
+} from 'lucide-react';
 import { APP_VERSION } from '../data/changelog';
+import type { SecretKeyName } from '../engine/apiClient';
+import { startChartfoxOAuth } from '../engine/apiClient';
 import type { AppSettings, SecretsStatus, UiScaleMode, UpdaterState } from '../types/aviation';
 
 const UI_SCALE_OPTIONS: { value: UiScaleMode; label: string }[] = [
@@ -20,7 +34,8 @@ interface SettingsModalProps {
   activeScaleFactor: number;
   onUpdateSettings: (patch: Partial<AppSettings>) => void;
   secretsStatus: SecretsStatus | null;
-  onSaveSecret: (keyName: 'sayIntentionsApiKey' | 'atisRelayApiKey', value: string) => Promise<void>;
+  onSaveSecret: (keyName: SecretKeyName, value: string) => Promise<void>;
+  onSecretsStatusUpdated?: (next: SecretsStatus) => void;
   updaterState: UpdaterState | null;
   onCheckUpdates: () => void;
   onInstallUpdate: () => void;
@@ -36,6 +51,7 @@ export function SettingsModal({
   onUpdateSettings,
   secretsStatus,
   onSaveSecret,
+  onSecretsStatusUpdated,
   updaterState,
   onCheckUpdates,
   onInstallUpdate,
@@ -44,7 +60,11 @@ export function SettingsModal({
 }: SettingsModalProps) {
   const [siDraft, setSiDraft] = useState('');
   const [relayDraft, setRelayDraft] = useState('');
+  const [cfTokenDraft, setCfTokenDraft] = useState('');
+  const [cfClientIdDraft, setCfClientIdDraft] = useState('');
   const [savingKey, setSavingKey] = useState<string | null>(null);
+  const [oauthBusy, setOauthBusy] = useState(false);
+  const [oauthMessage, setOauthMessage] = useState<string | null>(null);
 
   useEffect(() => {
     if (!open) return;
@@ -59,14 +79,34 @@ export function SettingsModal({
 
   const usingVault = Boolean(secretsStatus?.encryptionAvailable);
 
-  const handleSave = async (keyName: 'sayIntentionsApiKey' | 'atisRelayApiKey', val: string) => {
+  const handleSave = async (keyName: SecretKeyName, val: string) => {
     setSavingKey(keyName);
+    setOauthMessage(null);
     try {
       await onSaveSecret(keyName, val);
       if (keyName === 'sayIntentionsApiKey') setSiDraft('');
-      else setRelayDraft('');
+      else if (keyName === 'atisRelayApiKey') setRelayDraft('');
+      else if (keyName === 'chartfoxToken') setCfTokenDraft('');
+      else if (keyName === 'chartfoxClientId') setCfClientIdDraft('');
     } finally {
       setSavingKey(null);
+    }
+  };
+
+  const handleChartfoxOAuth = async () => {
+    setOauthBusy(true);
+    setOauthMessage(null);
+    try {
+      const nextStatus = await startChartfoxOAuth(cfClientIdDraft.trim() || undefined);
+      if (nextStatus && onSecretsStatusUpdated) {
+        onSecretsStatusUpdated(nextStatus);
+      }
+      setCfClientIdDraft('');
+      setOauthMessage('ChartFox connected via VATSIM OAuth2!');
+    } catch (err) {
+      setOauthMessage(err instanceof Error ? err.message : 'ChartFox OAuth2 sign-in failed.');
+    } finally {
+      setOauthBusy(false);
     }
   };
 
@@ -325,6 +365,123 @@ export function SettingsModal({
                 </div>
               </div>
             )}
+          </div>
+
+          <div className="rule" />
+
+          {/* ChartFox Procedure Charts (Free VATSIM AIP API) */}
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                <Map size={14} color="var(--accent)" />
+                <span className="panel-bar-title">ChartFox Charts (VATSIM Free AIP)</span>
+              </div>
+              <a
+                href="https://chartfox.org/"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="btn btn-sm"
+                style={{ textDecoration: 'none' }}
+              >
+                <ExternalLink size={12} />
+                chartfox.org
+              </a>
+            </div>
+
+            <div className="field-hint">
+              US airports load official FAA charts automatically without login. For Europe &amp; worldwide
+              SID/STAR auto-filtering, connect ChartFox via Personal Access Token or VATSIM OAuth2 PKCE
+              (ChartFox Account → API Access).
+            </div>
+
+            {usingVault ? (
+              <div className="split-2">
+                <div className="field">
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <label className="field-label" htmlFor="set-cf-token">
+                      ChartFox API / Bearer Token
+                    </label>
+                    {secretsStatus?.hasChartfoxToken && <span className="tag tag-ok">CONNECTED</span>}
+                  </div>
+                  <div style={{ display: 'flex', gap: 6 }}>
+                    <input
+                      id="set-cf-token"
+                      type="password"
+                      className="input mono"
+                      value={cfTokenDraft}
+                      onChange={(e) => setCfTokenDraft(e.target.value)}
+                      placeholder={
+                        secretsStatus?.hasChartfoxToken ? '•••••••• (saved in vault)' : 'Paste Personal Access Token'
+                      }
+                    />
+                    {cfTokenDraft.trim() ? (
+                      <button
+                        type="button"
+                        className="btn btn-sm btn-accent"
+                        disabled={savingKey === 'chartfoxToken'}
+                        onClick={() => handleSave('chartfoxToken', cfTokenDraft)}
+                      >
+                        Save
+                      </button>
+                    ) : secretsStatus?.hasChartfoxToken ? (
+                      <button
+                        type="button"
+                        className="btn btn-sm"
+                        title="Disconnect ChartFox token"
+                        onClick={() => handleSave('chartfoxToken', '')}
+                      >
+                        <Trash2 size={13} />
+                      </button>
+                    ) : null}
+                  </div>
+                </div>
+
+                <div className="field">
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <label className="field-label" htmlFor="set-cf-clientid">
+                      ChartFox OAuth2 Client ID
+                    </label>
+                    {secretsStatus?.hasChartfoxClientId && <span className="tag tag-muted">SAVED</span>}
+                  </div>
+                  <div style={{ display: 'flex', gap: 6 }}>
+                    <input
+                      id="set-cf-clientid"
+                      type="text"
+                      className="input mono"
+                      value={cfClientIdDraft}
+                      onChange={(e) => setCfClientIdDraft(e.target.value)}
+                      placeholder={
+                        secretsStatus?.hasChartfoxClientId ? 'Saved · click Sign In' : 'Optional OAuth2 Client ID'
+                      }
+                    />
+                    <button
+                      type="button"
+                      className="btn btn-sm btn-accent"
+                      disabled={oauthBusy || (!cfClientIdDraft.trim() && !secretsStatus?.hasChartfoxClientId)}
+                      onClick={handleChartfoxOAuth}
+                    >
+                      {oauthBusy ? 'Waiting...' : 'VATSIM Login'}
+                    </button>
+                  </div>
+                </div>
+              </div>
+            ) : (
+              <div className="field">
+                <label className="field-label" htmlFor="set-cf-token-web">
+                  ChartFox API / Bearer Token (Dev / Browser Mode)
+                </label>
+                <input
+                  id="set-cf-token-web"
+                  type="password"
+                  className="input mono"
+                  value={settings.chartfoxToken || ''}
+                  onChange={(e) => onUpdateSettings({ chartfoxToken: e.target.value })}
+                  placeholder="Paste ChartFox Personal Access Token"
+                />
+              </div>
+            )}
+
+            {oauthMessage && <div className="info-box">{oauthMessage}</div>}
           </div>
 
           <div className="rule" />

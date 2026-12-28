@@ -8,9 +8,28 @@ export interface ChangelogEntry {
   }[];
 }
 
-export const APP_VERSION = '2.0.1';
+export const APP_VERSION = '2.1.0';
 
 export const APP_CHANGELOG: ChangelogEntry[] = [
+  {
+    version: '2.1.0',
+    date: '2026-12-28',
+    title: 'Side-by-Side Procedure Charts Viewer (ChartFox + OFP Auto-Filter)',
+    changes: [
+      {
+        tag: 'NEW',
+        text: 'Added a docked side-by-side Procedure Charts Viewer right next to your Departure and Arrival Briefing — with native PDF/PNG canvas rendering, Dark Cockpit Night-Invert, 90° rotation, multi-page navigation, zoom, and Expand/Split toggle.',
+      },
+      {
+        tag: 'NEW',
+        text: 'Built an intelligent OFP Procedure Auto-Filter that automatically matches and prioritizes only the charts relevant to your active SimBrief flight plan (Departure SID + Taxi Diagram; Arrival STAR + planned ILS/RNP Approach + Taxi-In Diagram), with instant SID/STAR/APP/GND/All toggles.',
+      },
+      {
+        tag: 'NEW',
+        text: 'Added ChartFox integration (OS-encrypted API Token & VATSIM OAuth2 PKCE login in Settings, plus a dedicated persistent ChartFox Companion Window), automatic free US FAA d-TPP charts without login, and drag-and-drop local PDF/PNG import.',
+      },
+    ],
+  },
   {
     version: '2.0.1',
     date: '2026-12-27',

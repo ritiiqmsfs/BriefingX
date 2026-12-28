@@ -6,8 +6,13 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { app, safeStorage } = require('electron');
 
-const ALLOWED_KEYS = new Set(['sayIntentionsApiKey', 'atisRelayApiKey']);
-const MAX_SECRET_LEN = 256;
+const ALLOWED_KEYS = new Set([
+  'sayIntentionsApiKey',
+  'atisRelayApiKey',
+  'chartfoxToken',
+  'chartfoxClientId',
+]);
+const MAX_SECRET_LEN = 4096;
 
 function getStorePath() {
   return path.join(app.getPath('userData'), 'secrets.enc.json');
@@ -85,6 +90,8 @@ function getSecretsStatus() {
     encryptionAvailable: encAvail,
     hasSayIntentionsKey: Boolean(encAvail && store.sayIntentionsApiKey?.enc),
     hasAtisRelayKey: Boolean(encAvail && store.atisRelayApiKey?.enc),
+    hasChartfoxToken: Boolean(encAvail && store.chartfoxToken?.enc),
+    hasChartfoxClientId: Boolean(encAvail && store.chartfoxClientId?.enc),
   };
 }
 

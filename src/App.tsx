@@ -7,6 +7,7 @@ import {
   Download,
   DownloadCloud,
   Gauge,
+  Map,
   Moon,
   RefreshCw,
   Scale,
@@ -15,6 +16,8 @@ import {
   Sun,
 } from 'lucide-react';
 import type {
+  AirportChartItem,
+  AirportChartsResponse,
   AppSettings,
   ApproachMinimaConfig,
   ArrivalOpsPlan,
@@ -33,6 +36,7 @@ import type {
 import {
   applyUiScale,
   consumePendingChangelog,
+  fetchAirportCharts,
   fetchSimbriefRaw,
   fetchWeatherAndAtis,
   getSecretsStatus,
@@ -43,8 +47,10 @@ import {
   subscribeUpdaterEvents,
   triggerCheckForUpdates,
   triggerQuitAndInstallUpdate,
+  type SecretKeyName,
 } from './engine/apiClient';
 import { decodeAtis } from './engine/atisDecoder';
+import { matchChartsToOfp } from './engine/chartMatcher';
 import { buildArrivalMissedApproach, buildDepartureEop } from './engine/eopEngine';
 import { decodeMetar } from './engine/metarDecoder';
 import { parseSimbriefOfp } from './engine/simbriefParser';
@@ -57,6 +63,7 @@ import {
 import { APP_VERSION } from './data/changelog';
 import { AirlineLogo } from './components/AirlineLogo';
 import { ChangelogModal } from './components/ChangelogModal';
+import { ChartsViewerPane } from './components/ChartsViewerPane';
 import { EngineOutView } from './components/EngineOutView';
 import { FlightImportModal } from './components/FlightImportModal';
 import { OpsTemView } from './components/OpsTemView';
@@ -195,6 +202,12 @@ export function App() {
   const [destFeed, setDestFeed] = useState<WeatherAtisResult | null>(null);
   const [isLoadingWx, setIsLoadingWx] = useState(false);
 
+  // Side-by-side Procedure Charts viewer (ChartFox + FAA + Local PDFs)
+  const [chartsOpen, setChartsOpen] = useState(false);
+  const [chartsCache, setChartsCache] = useState<Record<string, AirportChartsResponse>>({});
+  const [localCharts, setLocalCharts] = useState<AirportChartItem[]>([]);
+  const [isLoadingCharts, setIsLoadingCharts] = useState(false);
+
   // Encrypted credentials, auto-updater & post-update changelog
   const [secretsStatus, setSecretsStatus] = useState<SecretsStatus | null>(null);
   const [updaterState, setUpdaterState] = useState<UpdaterState | null>(null);
@@ -228,13 +241,16 @@ export function App() {
   }, []);
 
   const handleSaveSecret = useCallback(
-    async (keyName: 'sayIntentionsApiKey' | 'atisRelayApiKey', value: string) => {
+    async (keyName: SecretKeyName, value: string) => {
       if (isElectronEnv()) {
         const nextStatus = await saveSecureSecret(keyName, value);
         if (nextStatus) setSecretsStatus(nextStatus);
         updateSettings({ [keyName]: '' });
       } else {
         updateSettings({ [keyName]: value.trim() });
+      }
+      if (keyName === 'chartfoxToken') {
+        setChartsCache({});
       }
     },
     [updateSettings]
@@ -620,6 +636,76 @@ export function App() {
   const isDep = phase === 'departure';
   const currentMetar = isDep ? depMetar : arrMetar;
   const activeRunway = isDep ? depRunway : arrRunway;
+  const activeIcao = flight ? (isDep ? flight.origin.icao : flight.destination.icao) : '';
+  const activeChartsResponse = activeIcao ? chartsCache[activeIcao] ?? null : null;
+
+  const loadChartsForIcao = useCallback(
+    async (icao: string, force = false) => {
+      if (!icao) return;
+      if (!force && chartsCache[icao]) return;
+      setIsLoadingCharts(true);
+      try {
+        const res = await fetchAirportCharts({
+          icao,
+          chartfoxToken: settings.chartfoxToken,
+        });
+        setChartsCache((prev) => ({ ...prev, [icao]: res }));
+      } catch (err) {
+        setChartsCache((prev) => ({
+          ...prev,
+          [icao]: {
+            icao,
+            provider: 'chartfox',
+            providerLabel: 'ChartFox',
+            status: 'error',
+            note: err instanceof Error ? err.message : 'Unable to fetch airport charts.',
+            charts: [],
+            chartfoxWebUrl: `https://chartfox.org/${icao}`,
+            fetchedAt: new Date().toISOString(),
+          },
+        }));
+      } finally {
+        setIsLoadingCharts(false);
+      }
+    },
+    [chartsCache, settings.chartfoxToken]
+  );
+
+  // Load charts automatically when the Charts split viewer is open for the active airport
+  useEffect(() => {
+    if (!chartsOpen || !activeIcao) return;
+    if (chartsCache[activeIcao]) return;
+    let cancelled = false;
+    (async () => {
+      await Promise.resolve();
+      if (!cancelled) {
+        await loadChartsForIcao(activeIcao, false);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [chartsOpen, activeIcao, chartsCache, loadChartsForIcao]);
+
+  const activeOfpChartMatchCount = useMemo(() => {
+    if (!flight || !activeIcao) return 0;
+    const combined = [
+      ...localCharts.filter((c) => c.icao === activeIcao),
+      ...(activeChartsResponse?.charts || []),
+    ];
+    if (combined.length === 0) return 0;
+    return matchChartsToOfp(combined, {
+      phase,
+      flight,
+      activeRunway,
+      approachType: effectiveApproachMinima.approachType,
+    }).filter((c) => c.ofpMatch).length;
+  }, [flight, activeIcao, localCharts, activeChartsResponse, phase, activeRunway, effectiveApproachMinima.approachType]);
+
+  const handleAddLocalChart = useCallback((chart: AirportChartItem) => {
+    setLocalCharts((prev) => [chart, ...prev]);
+  }, []);
+
   const phaseChecked = briefingChecked[phase];
   const phaseStepKeys = isDep
     ? ['dep-wx', 'dep-sid', 'dep-load', 'dep-eop', 'dep-ops']
@@ -870,14 +956,32 @@ export function App() {
               <span>Ops &amp; TEM</span>
               {phaseChecked[isDep ? 'dep-ops' : 'arr-ops'] && <span className="subnav-done-dot" />}
             </button>
+
+            <span className="subnav-divider" aria-hidden="true" />
+
+            <button
+              id="nav-charts-toggle"
+              type="button"
+              className={`subnav-tab is-charts ${chartsOpen ? 'active' : ''}`}
+              onClick={() => setChartsOpen((v) => !v)}
+              disabled={!flight}
+              title={`Toggle Side-by-Side Procedure Charts (${activeIcao || 'OFP'})`}
+            >
+              <Map size={15} />
+              <span>Charts</span>
+              {flight && activeOfpChartMatchCount > 0 && (
+                <span className="subnav-progress-pill is-done">{activeOfpChartMatchCount}</span>
+              )}
+            </button>
           </div>
         </nav>
       </div>
 
-      {/* Full-Width Workspace Column */}
+      {/* Full-Width or Side-by-Side Split Workspace */}
       <div className="bx-workspace">
-        {/* Main Content Canvas */}
-        <main className="bx-content">
+        <div className={`bx-split-layout ${flight && chartsOpen ? 'has-charts' : ''}`}>
+          {/* Main Content Canvas */}
+          <main className="bx-content">
           {/* Auto-Update Strip (downloading progress) */}
           {updaterState &&
             (updaterState.status === 'available' || updaterState.status === 'downloading') && (
@@ -1084,7 +1188,27 @@ export function App() {
               )}
             </>
           )}
-        </main>
+          </main>
+
+          {flight && chartsOpen && (
+            <ChartsViewerPane
+              key={`${activeIcao}-${phase}`}
+              phase={phase}
+              flight={flight}
+              activeRunway={activeRunway}
+              approachMinima={effectiveApproachMinima}
+              theme={settings.theme}
+              chartsResponse={activeChartsResponse}
+              isLoadingCharts={isLoadingCharts}
+              localCharts={localCharts}
+              chartfoxTokenFallback={settings.chartfoxToken}
+              onRefreshCharts={() => loadChartsForIcao(activeIcao, true)}
+              onAddLocalChart={handleAddLocalChart}
+              onOpenSettings={() => setSettingsOpen(true)}
+              onClose={() => setChartsOpen(false)}
+            />
+          )}
+        </div>
       </div>
 
       {/* Modals */}
@@ -1112,6 +1236,10 @@ export function App() {
         onUpdateSettings={updateSettings}
         secretsStatus={secretsStatus}
         onSaveSecret={handleSaveSecret}
+        onSecretsStatusUpdated={(next) => {
+          setSecretsStatus(next);
+          setChartsCache({});
+        }}
         updaterState={updaterState}
         onCheckUpdates={() => {
           triggerCheckForUpdates();

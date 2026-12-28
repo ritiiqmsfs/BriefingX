@@ -1,5 +1,7 @@
 import type {
+  AirportChartsResponse,
   AtisBroadcast,
+  ChartDocumentPayload,
   PendingChangelog,
   SecretsStatus,
   SimBridgeStatus,
@@ -8,6 +10,12 @@ import type {
   WeatherAtisResult,
   WeatherSourceId,
 } from '../types/aviation';
+
+export type SecretKeyName =
+  | 'sayIntentionsApiKey'
+  | 'atisRelayApiKey'
+  | 'chartfoxToken'
+  | 'chartfoxClientId';
 
 interface ElectronBridge {
   isElectron: boolean;
@@ -19,8 +27,18 @@ interface ElectronBridge {
     sayIntentionsKey?: string;
     atisRelayKey?: string;
   }) => Promise<WeatherAtisResult>;
+  fetchAirportCharts?: (params: {
+    icao: string;
+    chartfoxToken?: string;
+  }) => Promise<AirportChartsResponse>;
+  fetchChartDocument?: (params: {
+    url: string;
+    chartfoxToken?: string;
+  }) => Promise<ChartDocumentPayload>;
+  openChartfoxWindow?: (icao: string) => Promise<{ opened: boolean; url: string }>;
+  startChartfoxOAuth?: (clientId?: string) => Promise<SecretsStatus>;
   getSecretsStatus: () => Promise<SecretsStatus>;
-  setSecret: (keyName: 'sayIntentionsApiKey' | 'atisRelayApiKey', value: string) => Promise<SecretsStatus>;
+  setSecret: (keyName: SecretKeyName, value: string) => Promise<SecretsStatus>;
   getSimBridgeStatus: () => Promise<SimBridgeStatus>;
   probeXPlane: () => Promise<{ detected: boolean; details: string }>;
   getUpdaterState: () => Promise<UpdaterState>;
@@ -379,8 +397,47 @@ export async function getSecretsStatus(): Promise<SecretsStatus | null> {
   return window.briefingX.getSecretsStatus();
 }
 
+export async function fetchAirportCharts(params: {
+  icao: string;
+  chartfoxToken?: string;
+}): Promise<AirportChartsResponse> {
+  if (window.briefingX?.fetchAirportCharts) {
+    return window.briefingX.fetchAirportCharts(params);
+  }
+  return postApi<AirportChartsResponse>('/api/charts/list', params);
+}
+
+export async function fetchChartDocument(params: {
+  url: string;
+  chartfoxToken?: string;
+}): Promise<ChartDocumentPayload> {
+  if (window.briefingX?.fetchChartDocument) {
+    return window.briefingX.fetchChartDocument(params);
+  }
+  return postApi<ChartDocumentPayload>('/api/charts/document', params);
+}
+
+export async function openChartfoxWindow(icao: string): Promise<void> {
+  const clean = (icao || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+  if (window.briefingX?.openChartfoxWindow) {
+    await window.briefingX.openChartfoxWindow(clean);
+    return;
+  }
+  const url = /^[A-Z0-9]{4}$/.test(clean)
+    ? `https://chartfox.org/${clean}`
+    : 'https://chartfox.org/';
+  window.open(url, '_blank', 'noopener,noreferrer');
+}
+
+export async function startChartfoxOAuth(clientId?: string): Promise<SecretsStatus | null> {
+  if (!window.briefingX?.startChartfoxOAuth) {
+    throw new Error('ChartFox OAuth2 sign-in requires the BriefingX Desktop App.');
+  }
+  return window.briefingX.startChartfoxOAuth(clientId);
+}
+
 export async function saveSecureSecret(
-  keyName: 'sayIntentionsApiKey' | 'atisRelayApiKey',
+  keyName: SecretKeyName,
   value: string
 ): Promise<SecretsStatus | null> {
   if (!window.briefingX?.setSecret) return null;

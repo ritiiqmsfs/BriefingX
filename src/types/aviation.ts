@@ -303,6 +303,8 @@ export interface AppSettings {
   weatherSource: WeatherSourceId;
   sayIntentionsApiKey: string;
   atisRelayApiKey: string;
+  chartfoxToken?: string;
+  chartfoxClientId?: string;
   uiScale: UiScaleMode;
 }
 
@@ -355,6 +357,61 @@ export interface SecretsStatus {
   encryptionAvailable: boolean;
   hasSayIntentionsKey: boolean;
   hasAtisRelayKey: boolean;
+  hasChartfoxToken?: boolean;
+  hasChartfoxClientId?: boolean;
+}
+
+export type ChartCategory = 'SID' | 'STAR' | 'IAP' | 'GND' | 'GEN';
+
+export interface AirportChartItem {
+  id: string;
+  icao: string;
+  name: string;
+  code: string;
+  category: ChartCategory;
+  source: 'chartfox' | 'faa' | 'local';
+  url: string;
+  format: 'pdf' | 'image';
+  runwayHint?: string;
+  providerName: string;
+  localDataUrl?: string;
+  localBase64?: string;
+  localMimeType?: string;
+}
+
+export type ChartMatchBadge =
+  | 'OFP SID'
+  | 'RWY SID'
+  | 'OFP STAR'
+  | 'RWY STAR'
+  | 'OFP APP'
+  | 'RWY APP'
+  | 'TAXI / GND'
+  | 'LOCAL';
+
+export interface MatchedChartItem extends AirportChartItem {
+  ofpMatch: boolean;
+  matchScore: number;
+  matchBadge?: ChartMatchBadge;
+  matchReason?: string;
+}
+
+export interface AirportChartsResponse {
+  icao: string;
+  provider: 'chartfox' | 'faa';
+  providerLabel: string;
+  status: 'live' | 'needs_auth' | 'empty' | 'error';
+  note: string;
+  charts: AirportChartItem[];
+  chartfoxWebUrl: string;
+  fetchedAt: string;
+}
+
+export interface ChartDocumentPayload {
+  mimeType: string;
+  base64: string;
+  byteLength: number;
+  finalUrl: string;
 }
 
 export type ThreatSeverity = 'high' | 'moderate' | 'info';
@@ -419,5 +476,6 @@ export interface BriefingChecklistState {
   departure: Record<string, boolean>;
   arrival: Record<string, boolean>;
 }
+
 
 

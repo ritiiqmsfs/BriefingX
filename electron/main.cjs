@@ -1,6 +1,9 @@
+const crypto = require('node:crypto');
+const http = require('node:http');
 const path = require('node:path');
 const { app, BrowserWindow, clipboard, ipcMain, session, shell } = require('electron');
 const { fetchSimbrief, fetchWeatherAtis } = require('./aviationProxy.cjs');
+const { fetchAirportCharts, fetchChartDocument } = require('./chartsBridge.cjs');
 const { getSecret, getSecretsStatus, setSecret } = require('./secureStore.cjs');
 const { getSimBridgeStatus, probeXPlaneBeacon } = require('./simBridge.cjs');
 const {
@@ -13,6 +16,7 @@ const {
 
 const isDev = !app.isPackaged;
 let mainWindow = null;
+let chartfoxWindow = null;
 
 // Strict allowlist for external browser links (prevents file://, smb://, ms-msdt:, RCE schemes)
 const ALLOWED_EXTERNAL_HOSTS = new Set([
@@ -22,6 +26,8 @@ const ALLOWED_EXTERNAL_HOSTS = new Set([
   'portal.sayintentions.ai',
   'www.vatsim.net',
   'www.ivao.aero',
+  'chartfox.org',
+  'planner.flightsimulator.com',
 ]);
 
 function isAllowedExternalUrl(rawUrl) {
@@ -56,10 +62,11 @@ function buildCspHeader() {
     return [
       "default-src 'self'",
       "script-src 'self' 'unsafe-inline'",
+      "worker-src 'self' blob:",
       "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
       "font-src 'self' https://fonts.gstatic.com",
       "img-src 'self' data: blob: https://server.arcgisonline.com https://cdn.jsdelivr.net",
-      "connect-src 'self' ws://localhost:5173 ws://127.0.0.1:5173 http://localhost:5173 http://127.0.0.1:5173",
+      "connect-src 'self' blob: data: ws://localhost:5173 ws://127.0.0.1:5173 http://localhost:5173 http://127.0.0.1:5173",
       "object-src 'none'",
       "base-uri 'self'",
       "form-action 'self'",
@@ -70,10 +77,11 @@ function buildCspHeader() {
   return [
     "default-src 'self'",
     "script-src 'self'",
+    "worker-src 'self' blob:",
     "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
     "font-src 'self' https://fonts.gstatic.com",
     "img-src 'self' data: blob: https://server.arcgisonline.com https://cdn.jsdelivr.net",
-    "connect-src 'self'",
+    "connect-src 'self' blob: data:",
     "object-src 'none'",
     "base-uri 'self'",
     "form-action 'self'",
@@ -278,6 +286,181 @@ ipcMain.handle('briefingx:fetchWeatherAtis', async (event, params) => {
     source: safeParams.source,
     sayIntentionsKey,
     atisRelayKey,
+  });
+});
+
+ipcMain.handle('briefingx:fetchAirportCharts', async (event, params) => {
+  assertTrustedSender(event);
+  const safeParams = params && typeof params === 'object' ? params : {};
+  const chartfoxToken = getSecret('chartfoxToken') || safeParams.chartfoxToken || '';
+  return fetchAirportCharts({
+    icao: safeParams.icao,
+    chartfoxToken,
+  });
+});
+
+ipcMain.handle('briefingx:fetchChartDocument', async (event, params) => {
+  assertTrustedSender(event);
+  const safeParams = params && typeof params === 'object' ? params : {};
+  const chartfoxToken = getSecret('chartfoxToken') || safeParams.chartfoxToken || '';
+  return fetchChartDocument({
+    url: safeParams.url,
+    chartfoxToken,
+  });
+});
+
+ipcMain.handle('briefingx:openChartfoxWindow', async (event, icao) => {
+  assertTrustedSender(event);
+  const cleanIcao = typeof icao === 'string' ? icao.trim().toUpperCase().replace(/[^A-Z0-9]/g, '') : '';
+  const targetUrl = /^[A-Z0-9]{4}$/.test(cleanIcao)
+    ? `https://chartfox.org/${cleanIcao}`
+    : 'https://chartfox.org/';
+
+  if (chartfoxWindow && !chartfoxWindow.isDestroyed()) {
+    chartfoxWindow.loadURL(targetUrl);
+    chartfoxWindow.focus();
+    return { opened: true, url: targetUrl };
+  }
+
+  chartfoxWindow = new BrowserWindow({
+    width: 1180,
+    height: 840,
+    minWidth: 760,
+    minHeight: 560,
+    title: `ChartFox — ${cleanIcao || 'Aviation Charts'} (BriefingX Companion)`,
+    icon: path.join(__dirname, '../build/icon.png'),
+    backgroundColor: '#0c1118',
+    autoHideMenuBar: true,
+    webPreferences: {
+      partition: 'persist:chartfox',
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true,
+      webSecurity: true,
+      allowRunningInsecureContent: false,
+      webviewTag: false,
+    },
+  });
+
+  chartfoxWindow.webContents.setWindowOpenHandler(({ url }) => {
+    try {
+      const parsed = new URL(url);
+      if (parsed.protocol === 'https:') {
+        shell.openExternal(url);
+      }
+    } catch {
+      // Ignore invalid URLs
+    }
+    return { action: 'deny' };
+  });
+
+  chartfoxWindow.on('closed', () => {
+    chartfoxWindow = null;
+  });
+
+  await chartfoxWindow.loadURL(targetUrl);
+  return { opened: true, url: targetUrl };
+});
+
+ipcMain.handle('briefingx:startChartfoxOAuth', async (event, clientIdArg) => {
+  assertTrustedSender(event);
+  const clientId =
+    (typeof clientIdArg === 'string' && clientIdArg.trim()) || getSecret('chartfoxClientId') || '';
+  if (!clientId) {
+    throw new Error('Please save your ChartFox OAuth Client ID first.');
+  }
+
+  const codeVerifier = crypto.randomBytes(32).toString('base64url');
+  const codeChallenge = crypto.createHash('sha256').update(codeVerifier).digest('base64url');
+  const state = crypto.randomBytes(16).toString('hex');
+
+  return new Promise((resolve, reject) => {
+    let settled = false;
+    const server = http.createServer(async (req, res) => {
+      try {
+        const reqUrl = new URL(req.url || '/', 'http://127.0.0.1');
+        if (reqUrl.pathname !== '/callback') {
+          res.statusCode = 404;
+          res.end('Not found');
+          return;
+        }
+        const errParam = reqUrl.searchParams.get('error');
+        const code = reqUrl.searchParams.get('code');
+        const returnedState = reqUrl.searchParams.get('state');
+        if (errParam || !code || returnedState !== state) {
+          res.statusCode = 400;
+          res.setHeader('Content-Type', 'text/html; charset=utf-8');
+          res.end('<h3>ChartFox sign-in cancelled or invalid state. You may close this tab.</h3>');
+          if (!settled) {
+            settled = true;
+            server.close();
+            reject(new Error(errParam || 'ChartFox OAuth authorization was cancelled.'));
+          }
+          return;
+        }
+
+        const port = server.address().port;
+        const redirectUri = `http://127.0.0.1:${port}/callback`;
+        const tokenRes = await fetch('https://chartfox.org/oauth/token', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/x-www-form-urlencoded', Accept: 'application/json' },
+          body: new URLSearchParams({
+            grant_type: 'authorization_code',
+            client_id: clientId,
+            redirect_uri: redirectUri,
+            code_verifier: codeVerifier,
+            code,
+          }),
+        });
+        const tokenData = await tokenRes.json().catch(() => ({}));
+        if (!tokenRes.ok || !tokenData.access_token) {
+          throw new Error(tokenData.error_description || tokenData.message || 'Token exchange failed.');
+        }
+
+        setSecret('chartfoxClientId', clientId);
+        const status = setSecret('chartfoxToken', String(tokenData.access_token));
+        res.statusCode = 200;
+        res.setHeader('Content-Type', 'text/html; charset=utf-8');
+        res.end('<h3>ChartFox connected to BriefingX! You may close this tab and return to the app.</h3>');
+
+        if (!settled) {
+          settled = true;
+          server.close();
+          resolve(status);
+        }
+      } catch (err) {
+        res.statusCode = 500;
+        res.end('ChartFox OAuth exchange failed.');
+        if (!settled) {
+          settled = true;
+          server.close();
+          reject(err);
+        }
+      }
+    });
+
+    const timeout = setTimeout(() => {
+      if (!settled) {
+        settled = true;
+        server.close();
+        reject(new Error('ChartFox OAuth sign-in timed out after 3 minutes.'));
+      }
+    }, 180000);
+
+    server.on('close', () => clearTimeout(timeout));
+    server.listen(0, '127.0.0.1', () => {
+      const port = server.address().port;
+      const redirectUri = `http://127.0.0.1:${port}/callback`;
+      const authUrl = new URL('https://chartfox.org/oauth/authorize');
+      authUrl.searchParams.set('client_id', clientId);
+      authUrl.searchParams.set('redirect_uri', redirectUri);
+      authUrl.searchParams.set('response_type', 'code');
+      authUrl.searchParams.set('scope', '');
+      authUrl.searchParams.set('state', state);
+      authUrl.searchParams.set('code_challenge', codeChallenge);
+      authUrl.searchParams.set('code_challenge_method', 'S256');
+      shell.openExternal(authUrl.toString());
+    });
   });
 });
 

@@ -9,6 +9,7 @@ function briefingxApiPlugin(): Plugin {
     name: 'briefingx-api-middleware',
     configureServer(server) {
       const proxy = require('./electron/aviationProxy.cjs');
+      const chartsBridge = require('./electron/chartsBridge.cjs');
       const simBridge = require('./electron/simBridge.cjs');
 
       const readBody = (req: import('node:http').IncomingMessage): Promise<Record<string, unknown>> =>
@@ -50,6 +51,18 @@ function briefingxApiPlugin(): Plugin {
           if (req.url.startsWith('/api/weather-atis') && req.method === 'POST') {
             const body = await readBody(req);
             const data = await proxy.fetchWeatherAtis(body);
+            return sendJson(res, 200, data);
+          }
+
+          if (req.url.startsWith('/api/charts/list') && req.method === 'POST') {
+            const body = await readBody(req);
+            const data = await chartsBridge.fetchAirportCharts(body);
+            return sendJson(res, 200, data);
+          }
+
+          if (req.url.startsWith('/api/charts/document') && req.method === 'POST') {
+            const body = await readBody(req);
+            const data = await chartsBridge.fetchChartDocument(body);
             return sendJson(res, 200, data);
           }
 
