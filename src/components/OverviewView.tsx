@@ -90,7 +90,7 @@ function VerticalFlightProfileSvg({
         textAnchor="middle"
         fontSize="11"
         fontWeight="600"
-        fontFamily="var(--font-mono)"
+        fontFamily="var(--font-sans)"
         fill="var(--accent)"
       >
         {cruiseFl} · {distanceNm} NM · ETE {formatDuration(eteMin)}

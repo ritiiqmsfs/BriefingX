@@ -8,9 +8,24 @@ export interface ChangelogEntry {
   }[];
 }
 
-export const APP_VERSION = '2.1.0';
+export const APP_VERSION = '2.1.1';
 
 export const APP_CHANGELOG: ChangelogEntry[] = [
+  {
+    version: '2.1.1',
+    date: '2026-12-28',
+    title: 'Improved Numeric Readability Across All Flight Deck Views',
+    changes: [
+      {
+        tag: 'IMPROVED',
+        text: 'Switched all numeric readouts, KPIs, runway graphics, V-speeds, weight tables, CG envelope labels, and Final Loadsheet figures from narrow dotted-zero monospace to crisp tabular Inter numerals for instant cockpit legibility.',
+      },
+      {
+        tag: 'IMPROVED',
+        text: 'Updated raw METAR, ATIS, and NOTAM teletype blocks to clean zero-dot-free Noto Sans Mono.',
+      },
+    ],
+  },
   {
     version: '2.1.0',
     date: '2026-12-28',

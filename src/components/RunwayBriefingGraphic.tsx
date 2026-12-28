@@ -50,7 +50,7 @@ function MeteorologicalWindbarb({
           y={cy + 26}
           textAnchor="middle"
           fontSize="10"
-          fontFamily="var(--font-mono)"
+          fontFamily="var(--font-sans)"
           fill="var(--text-2)"
         >
           CALM
@@ -497,7 +497,7 @@ export function RunwayBriefingGraphic({
               y="19"
               textAnchor="middle"
               fontSize="11"
-              fontFamily="var(--font-mono)"
+              fontFamily="var(--font-sans)"
               fontWeight="700"
               fill="var(--text-2)"
             >
@@ -603,7 +603,7 @@ export function RunwayBriefingGraphic({
               textAnchor="middle"
               fontSize="16"
               fontWeight="700"
-              fontFamily="var(--font-mono)"
+              fontFamily="var(--font-sans)"
               fill="#ffffff"
             >
               {activeRunway || '--'}
@@ -616,7 +616,7 @@ export function RunwayBriefingGraphic({
               textAnchor="middle"
               fontSize="14"
               fontWeight="700"
-              fontFamily="var(--font-mono)"
+              fontFamily="var(--font-sans)"
               fill="rgba(255,255,255,0.55)"
             >
               {reciprocal}
@@ -635,12 +635,12 @@ export function RunwayBriefingGraphic({
 
             {/* Vertical Marker Lines for Roll & Stop/Factored Distance */}
             <line x1={rollX} y1={rwyY - 12} x2={rollX} y2={rwyY + rwyH + 16} stroke="#00c4d4" strokeWidth="1.8" strokeDasharray="3 3" />
-            <text x={rollX} y={rwyY - 17} textAnchor="middle" fontSize="10" fontFamily="var(--font-mono)" fontWeight="700" fill="#00c4d4">
+            <text x={rollX} y={rwyY - 17} textAnchor="middle" fontSize="10" fontFamily="var(--font-sans)" fontWeight="700" fill="#00c4d4">
               {isDep ? 'LIFTOFF' : 'ROLLOUT'} {perf.primaryM}m
             </text>
 
             <line x1={stopX} y1={rwyY} x2={stopX} y2={rwyY + rwyH + 28} stroke="#f59e0b" strokeWidth="1.8" />
-            <text x={stopX} y={rwyY + rwyH + 41} textAnchor="middle" fontSize="10" fontFamily="var(--font-mono)" fontWeight="700" fill="#f59e0b">
+            <text x={stopX} y={rwyY + rwyH + 41} textAnchor="middle" fontSize="10" fontFamily="var(--font-sans)" fontWeight="700" fill="#f59e0b">
               {isDep ? 'ASDR (RTO)' : 'FACTORED LDR'} {perf.secondaryM}m
             </text>
 
@@ -650,7 +650,7 @@ export function RunwayBriefingGraphic({
               y={rwyY + rwyH + 22}
               textAnchor="middle"
               fontSize="10.5"
-              fontFamily="var(--font-mono)"
+              fontFamily="var(--font-sans)"
               fontWeight="700"
               fill={marginStatus === 'danger' ? '#f43f5e' : '#22c55e'}
             >
@@ -665,7 +665,7 @@ export function RunwayBriefingGraphic({
               y="24"
               textAnchor="middle"
               fontSize="10.5"
-              fontFamily="var(--font-mono)"
+              fontFamily="var(--font-sans)"
               fontWeight="700"
               fill="var(--text-3)"
             >
@@ -690,7 +690,7 @@ export function RunwayBriefingGraphic({
               y="179"
               textAnchor="middle"
               fontSize="12"
-              fontFamily="var(--font-mono)"
+              fontFamily="var(--font-sans)"
               fontWeight="700"
               fill="var(--text)"
             >
@@ -718,7 +718,7 @@ export function RunwayBriefingGraphic({
                 y="195"
                 textAnchor="middle"
                 fontSize="10"
-                fontFamily="var(--font-mono)"
+                fontFamily="var(--font-sans)"
                 fontWeight="600"
                 fill="var(--warn)"
               >
@@ -730,7 +730,7 @@ export function RunwayBriefingGraphic({
               y={metar.windVariableRange ? '211' : '198'}
               textAnchor="middle"
               fontSize="9.5"
-              fontFamily="var(--font-mono)"
+              fontFamily="var(--font-sans)"
               fill="var(--text-3)"
             >
               50KT ▲ · 10KT ━ · 5KT ╸

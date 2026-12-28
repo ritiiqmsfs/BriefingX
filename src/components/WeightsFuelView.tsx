@@ -760,7 +760,7 @@ function CgEnvelopeCard({
                 y={row.y + 3}
                 textAnchor="end"
                 fontSize="8.5"
-                fontFamily="var(--font-mono)"
+                fontFamily="var(--font-sans)"
                 fill="var(--text-3)"
               >
                 {row.label}
@@ -785,7 +785,7 @@ function CgEnvelopeCard({
                   y="138"
                   textAnchor="middle"
                   fontSize="9"
-                  fontFamily="var(--font-mono)"
+                  fontFamily="var(--font-sans)"
                   fill="var(--text-3)"
                 >
                   {mac}%
@@ -817,7 +817,7 @@ function CgEnvelopeCard({
             y={zfwLabelY}
             textAnchor={labelAlignLeft ? 'end' : 'start'}
             fontSize="9.5"
-            fontFamily="var(--font-mono)"
+            fontFamily="var(--font-sans)"
             fontWeight="700"
             fill="#22c55e"
           >
@@ -830,7 +830,7 @@ function CgEnvelopeCard({
             y={towLabelY}
             textAnchor={labelAlignLeft ? 'end' : 'start'}
             fontSize="9.5"
-            fontFamily="var(--font-mono)"
+            fontFamily="var(--font-sans)"
             fontWeight="700"
             fill={towColor}
           >
