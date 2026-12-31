@@ -1202,6 +1202,7 @@ export function App() {
               isLoadingCharts={isLoadingCharts}
               localCharts={localCharts}
               chartfoxTokenFallback={settings.chartfoxToken}
+              suspendNativeView={importOpen || settingsOpen || changelogOpen || tutorialOpen}
               onRefreshCharts={() => loadChartsForIcao(activeIcao, true)}
               onAddLocalChart={handleAddLocalChart}
               onOpenSettings={() => setSettingsOpen(true)}

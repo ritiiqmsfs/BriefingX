@@ -1,7 +1,10 @@
 import type {
   AirportChartsResponse,
   AtisBroadcast,
+  ChartCategory,
   ChartDocumentPayload,
+  EmbeddedChartViewBounds,
+  EmbeddedChartViewState,
   PendingChangelog,
   SecretsStatus,
   SimBridgeStatus,
@@ -16,6 +19,22 @@ export type SecretKeyName =
   | 'atisRelayApiKey'
   | 'chartfoxToken'
   | 'chartfoxClientId';
+
+export interface ChartViewActionPayload {
+  action: 'back' | 'forward' | 'reload' | 'navigate' | 'applyOfpFilter';
+  url?: string;
+  category?: ChartCategory | 'ALL';
+  query?: string;
+  highlightTerms?: string[];
+  clear?: boolean;
+}
+
+export interface ChartViewFilterResult {
+  applied: boolean;
+  matchCount: number;
+  tabClicked?: string;
+  searchApplied?: boolean;
+}
 
 interface ElectronBridge {
   isElectron: boolean;
@@ -36,6 +55,15 @@ interface ElectronBridge {
     chartfoxToken?: string;
   }) => Promise<ChartDocumentPayload>;
   openChartfoxWindow?: (icao: string) => Promise<{ opened: boolean; url: string }>;
+  chartViewSync?: (payload: {
+    visible: boolean;
+    bounds?: EmbeddedChartViewBounds | null;
+    url?: string;
+    icao?: string;
+    forceNavigate?: boolean;
+  }) => Promise<{ visible: boolean; url: string }>;
+  chartViewAction?: (payload: ChartViewActionPayload) => Promise<ChartViewFilterResult | { ok: boolean }>;
+  onChartViewState?: (callback: (state: EmbeddedChartViewState) => void) => () => void;
   startChartfoxOAuth?: (clientId?: string) => Promise<SecretsStatus>;
   getSecretsStatus: () => Promise<SecretsStatus>;
   setSecret: (keyName: SecretKeyName, value: string) => Promise<SecretsStatus>;
@@ -427,6 +455,43 @@ export async function openChartfoxWindow(icao: string): Promise<void> {
     ? `https://chartfox.org/${clean}`
     : 'https://chartfox.org/';
   window.open(url, '_blank', 'noopener,noreferrer');
+}
+
+export function supportsEmbeddedChartView(): boolean {
+  return Boolean(window.briefingX?.chartViewSync);
+}
+
+export async function syncEmbeddedChartView(payload: {
+  visible: boolean;
+  bounds?: EmbeddedChartViewBounds | null;
+  url?: string;
+  icao?: string;
+  forceNavigate?: boolean;
+}): Promise<{ visible: boolean; url: string } | null> {
+  if (!window.briefingX?.chartViewSync) return null;
+  try {
+    return await window.briefingX.chartViewSync(payload);
+  } catch {
+    return null;
+  }
+}
+
+export async function runEmbeddedChartViewAction(
+  payload: ChartViewActionPayload
+): Promise<ChartViewFilterResult | { ok: boolean } | null> {
+  if (!window.briefingX?.chartViewAction) return null;
+  try {
+    return await window.briefingX.chartViewAction(payload);
+  } catch {
+    return null;
+  }
+}
+
+export function subscribeEmbeddedChartViewState(
+  callback: (state: EmbeddedChartViewState) => void
+): () => void {
+  if (!window.briefingX?.onChartViewState) return () => {};
+  return window.briefingX.onChartViewState(callback);
 }
 
 export async function startChartfoxOAuth(clientId?: string): Promise<SecretsStatus | null> {

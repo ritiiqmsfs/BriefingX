@@ -8,6 +8,13 @@ contextBridge.exposeInMainWorld('briefingX', {
   fetchAirportCharts: (params) => ipcRenderer.invoke('briefingx:fetchAirportCharts', params),
   fetchChartDocument: (params) => ipcRenderer.invoke('briefingx:fetchChartDocument', params),
   openChartfoxWindow: (icao) => ipcRenderer.invoke('briefingx:openChartfoxWindow', icao),
+  chartViewSync: (payload) => ipcRenderer.invoke('briefingx:chartViewSync', payload),
+  chartViewAction: (payload) => ipcRenderer.invoke('briefingx:chartViewAction', payload),
+  onChartViewState: (callback) => {
+    const handler = (_event, payload) => callback(payload);
+    ipcRenderer.on('briefingx:chartViewState', handler);
+    return () => ipcRenderer.removeListener('briefingx:chartViewState', handler);
+  },
   startChartfoxOAuth: (clientId) => ipcRenderer.invoke('briefingx:startChartfoxOAuth', clientId),
   getSecretsStatus: () => ipcRenderer.invoke('briefingx:getSecretsStatus'),
   setSecret: (keyName, value) => ipcRenderer.invoke('briefingx:setSecret', { keyName, value }),

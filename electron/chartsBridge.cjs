@@ -103,14 +103,21 @@ async function readResponseWithCap(res, maxBytes) {
 }
 
 function normalizeChartCategory(rawType, name) {
-  const t = String(rawType || '').trim().toUpperCase();
+  const t = String(rawType ?? '').trim().toUpperCase();
   const n = String(name || '').trim().toUpperCase();
+
+  // ChartFox API v2 numeric type_key mapping (0=GEN, 1=GND, 2=SID, 3=STAR, 4=APP)
+  if (t === '2') return 'SID';
+  if (t === '3') return 'STAR';
+  if (t === '4') return 'IAP';
+  if (t === '1') return 'GND';
+
   if (
     t === 'SID' ||
     t === 'DP' ||
     t.includes('DEPARTURE') ||
     t.includes('DEP') ||
-    /\b(SID|STANDARD INSTRUMENT DEPARTURE|RNAV DEP)\b/.test(n)
+    /\b(SID|STANDARD\s+(?:INSTRUMENT\s+)?DEPARTURE|RNAV\s+DEP|OMNIDIRECTIONAL\s+DEP|ABFLUG)\b/.test(n)
   ) {
     return 'SID';
   }
@@ -118,7 +125,7 @@ function normalizeChartCategory(rawType, name) {
     t === 'STAR' ||
     t.includes('ARRIVAL') ||
     t.includes('ARR') ||
-    /\b(STAR|STANDARD ARRIVAL|TRANSITION)\b/.test(n)
+    /\b(STAR|STANDARD\s+(?:INSTRUMENT\s+)?ARRIVAL|TRANSITION\s+TO\s+FINAL|RNAV\s+TRANSITION|ANFLUGROUTE)\b/.test(n)
   ) {
     return 'STAR';
   }
@@ -127,7 +134,7 @@ function normalizeChartCategory(rawType, name) {
     t === 'APP' ||
     t === 'APCH' ||
     t.includes('APPROACH') ||
-    /\b(ILS|LOC|RNAV|RNP|VOR|NDB|GLS|VISUAL APCH|IAC|INSTRUMENT APPROACH)\b/.test(n)
+    /\b(ILS|LOC|RNAV\s*\(|RNP|VOR\/DME|VOR\s+RWY|NDB\s+RWY|GLS|VISUAL\s+APCH|IAC|INSTRUMENT\s+APPROACH|FINAL\s+APPROACH)\b/.test(n)
   ) {
     return 'IAP';
   }
@@ -141,7 +148,7 @@ function normalizeChartCategory(rawType, name) {
     t.includes('TAXI') ||
     t.includes('PARKING') ||
     t.includes('AERODROME') ||
-    /\b(AIRPORT DIAGRAM|AERODROME CHART|PARKING|DOCKING|TAXI|GROUND MOVEMENT|APRON|HOT\s*SPOT)\b/.test(n)
+    /\b(AIRPORT\s+DIAGRAM|AERODROME\s+CHART|PARKING|DOCKING|TAXI|GROUND\s+MOVEMENT|APRON|HOT\s*SPOT|FLUGHAFENKARTE|ROLLKARTE)\b/.test(n)
   ) {
     return 'GND';
   }
@@ -168,12 +175,24 @@ function extractChartFoxList(payload, icao) {
     seen.add(id);
 
     const name = String(item.name || item.title || item.chart_name || item.code || 'Chart').trim();
-    const typeKey = item.type_key || item.category || item.chart_type || fallbackGroup || '';
+    const typeKey =
+      item.type_key ??
+      item.chart_type_key ??
+      item.type?.key ??
+      item.type?.name ??
+      item.category ??
+      item.chart_type ??
+      fallbackGroup ??
+      '';
     const category = normalizeChartCategory(typeKey, name);
     const isPdf =
       typeof item.is_pdf === 'boolean'
         ? item.is_pdf
         : rawUrl.toLowerCase().includes('.pdf') || !/\.(png|jpg|jpeg|webp)(\?|$)/i.test(rawUrl);
+
+    const runwayRaw = Array.isArray(item.runways)
+      ? item.runways.map((r) => (typeof r === 'string' ? r : r?.name || r?.ident || '')).filter(Boolean).join(' ')
+      : String(item.runway || item.runways || '').trim();
 
     out.push({
       id,
@@ -184,7 +203,7 @@ function extractChartFoxList(payload, icao) {
       source: 'chartfox',
       url: rawUrl,
       format: isPdf ? 'pdf' : 'image',
-      runwayHint: String(item.runway || item.runways || '').trim(),
+      runwayHint: runwayRaw,
       providerName: String(item.source?.name || item.provider || 'ChartFox AIP').trim(),
     });
   };
@@ -193,10 +212,12 @@ function extractChartFoxList(payload, icao) {
     if (!node) return;
     if (Array.isArray(node)) {
       for (const el of node) {
-        if (el && typeof el === 'object' && (el.url || el.source_url || el.pdf_url || el.file_url)) {
+        if (el && typeof el === 'object' && (el.url || el.source_url || el.pdf_url || el.file_url || el.chart_url)) {
           pushRaw(el, groupKey);
+        } else if (el && typeof el === 'object' && el.chart && typeof el.chart === 'object') {
+          pushRaw(el.chart, el.type_key || el.category || groupKey);
         } else if (el && typeof el === 'object' && Array.isArray(el.charts)) {
-          walk(el.charts, el.type_key || el.name || el.key || groupKey);
+          walk(el.charts, el.type_key ?? el.name ?? el.key ?? groupKey);
         } else {
           walk(el, groupKey);
         }
@@ -204,7 +225,7 @@ function extractChartFoxList(payload, icao) {
       return;
     }
     if (typeof node === 'object') {
-      if (node.url || node.source_url || node.pdf_url || node.file_url) {
+      if (node.url || node.source_url || node.pdf_url || node.file_url || node.chart_url) {
         pushRaw(node, groupKey);
         return;
       }

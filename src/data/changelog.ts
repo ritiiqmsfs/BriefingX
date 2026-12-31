@@ -8,9 +8,28 @@ export interface ChangelogEntry {
   }[];
 }
 
-export const APP_VERSION = '2.1.1';
+export const APP_VERSION = '2.2.0';
 
 export const APP_CHANGELOG: ChangelogEntry[] = [
+  {
+    version: '2.2.0',
+    date: '2026-12-28',
+    title: 'In-App Docked ChartFox Viewer & Overhauled OFP Procedure Matching',
+    changes: [
+      {
+        tag: 'NEW',
+        text: 'Embedded ChartFox directly inside the BriefingX side-by-side Charts pane using Electron WebContentsView — VATSIM login, chart navigation, and AIP PDFs now stay 100% inside the app with zero external browser popups.',
+      },
+      {
+        tag: 'FIXED',
+        text: 'Completely overhauled OFP Procedure Matching & Filtering for European (DFS, Eurocontrol, NATS, SIA, ENAIRE) and US FAA charts: parses slashed parallel runways (25L/C/R, 07C/07R/18), FAA spoken procedure names, transitions/IAFs, excludes wrong-runway charts, and fixes misclassified GEN plates.',
+      },
+      {
+        tag: 'NEW',
+        text: 'Added 1-click OFP Quick-Filter Chips (SID, STAR, Planned Approach, Runway, Taxi/GND) that automatically filter & highlight matching charts in both the Native Night-Invert PDF Viewer and live inside the docked ChartFox view.',
+      },
+    ],
+  },
   {
     version: '2.1.1',
     date: '2026-12-28',

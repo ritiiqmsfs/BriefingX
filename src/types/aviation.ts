@@ -414,6 +414,23 @@ export interface ChartDocumentPayload {
   finalUrl: string;
 }
 
+export interface EmbeddedChartViewBounds {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+export interface EmbeddedChartViewState {
+  url: string;
+  title: string;
+  canGoBack: boolean;
+  canGoForward: boolean;
+  isLoading: boolean;
+  isPdf: boolean;
+  isChartfoxHost: boolean;
+}
+
 export type ThreatSeverity = 'high' | 'moderate' | 'info';
 
 export interface ThreatItem {

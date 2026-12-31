@@ -1,7 +1,7 @@
 const crypto = require('node:crypto');
 const http = require('node:http');
 const path = require('node:path');
-const { app, BrowserWindow, clipboard, ipcMain, session, shell } = require('electron');
+const { app, BrowserWindow, clipboard, ipcMain, session, shell, WebContentsView } = require('electron');
 const { fetchSimbrief, fetchWeatherAtis } = require('./aviationProxy.cjs');
 const { fetchAirportCharts, fetchChartDocument } = require('./chartsBridge.cjs');
 const { getSecret, getSecretsStatus, setSecret } = require('./secureStore.cjs');
@@ -16,7 +16,11 @@ const {
 
 const isDev = !app.isPackaged;
 let mainWindow = null;
-let chartfoxWindow = null;
+let chartView = null;
+let chartViewVisible = false;
+let chartViewBoundsCss = null;
+let chartViewCurrentUrl = '';
+let chartViewLoadedIcao = '';
 
 // Strict allowlist for external browser links (prevents file://, smb://, ms-msdt:, RCE schemes)
 const ALLOWED_EXTERNAL_HOSTS = new Set([
@@ -168,6 +172,7 @@ function applyWindowZoom(win) {
   }
   win.webContents.setZoomFactor(factor);
   sendScaleEvent(win, factor);
+  applyChartViewBounds();
   return factor;
 }
 
@@ -177,6 +182,138 @@ function scheduleWindowZoom(win, delayMs = 50) {
     resizeZoomTimer = null;
     applyWindowZoom(win);
   }, delayMs);
+}
+
+function isChartfoxHostUrl(rawUrl) {
+  try {
+    const u = new URL(rawUrl);
+    return u.protocol === 'https:' && (u.hostname === 'chartfox.org' || u.hostname.endsWith('.chartfox.org'));
+  } catch {
+    return false;
+  }
+}
+
+function sendChartViewState() {
+  if (!mainWindow || mainWindow.isDestroyed() || !chartView || chartView.webContents.isDestroyed()) {
+    return;
+  }
+  const wc = chartView.webContents;
+  const url = wc.getURL() || chartViewCurrentUrl || '';
+  const navHist = wc.navigationHistory;
+  mainWindow.webContents.send('briefingx:chartViewState', {
+    url,
+    title: wc.getTitle() || '',
+    canGoBack: navHist ? navHist.canGoBack() : wc.canGoBack(),
+    canGoForward: navHist ? navHist.canGoForward() : wc.canGoForward(),
+    isLoading: wc.isLoading(),
+    isPdf: /\.pdf(\?|$|#)/i.test(url),
+    isChartfoxHost: isChartfoxHostUrl(url),
+  });
+}
+
+function applyChartViewBounds() {
+  if (!chartView || !mainWindow || mainWindow.isDestroyed()) return;
+  if (
+    !chartViewVisible ||
+    !chartViewBoundsCss ||
+    chartViewBoundsCss.width < 40 ||
+    chartViewBoundsCss.height < 40
+  ) {
+    chartView.setVisible(false);
+    chartView.setBounds({ x: 0, y: 0, width: 0, height: 0 });
+    return;
+  }
+  const zoom = mainWindow.webContents.getZoomFactor() || 1;
+  chartView.setBounds({
+    x: Math.max(0, Math.round(chartViewBoundsCss.x * zoom)),
+    y: Math.max(0, Math.round(chartViewBoundsCss.y * zoom)),
+    width: Math.max(0, Math.round(chartViewBoundsCss.width * zoom)),
+    height: Math.max(0, Math.round(chartViewBoundsCss.height * zoom)),
+  });
+  chartView.setVisible(true);
+}
+
+function ensureChartView() {
+  if (!mainWindow || mainWindow.isDestroyed()) return null;
+  if (chartView && !chartView.webContents.isDestroyed()) return chartView;
+
+  chartView = new WebContentsView({
+    webPreferences: {
+      partition: 'persist:chartfox',
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true,
+      webSecurity: true,
+      allowRunningInsecureContent: false,
+      webviewTag: false,
+    },
+  });
+  chartView.setBackgroundColor('#0c1118');
+  chartView.setVisible(false);
+  mainWindow.contentView.addChildView(chartView);
+
+  // Keep ALL chart clicks, AIP PDFs, and VATSIM SSO redirects strictly INSIDE the docked app viewer
+  chartView.webContents.setWindowOpenHandler(({ url }) => {
+    try {
+      const parsed = new URL(url);
+      if (parsed.protocol === 'https:') {
+        chartViewCurrentUrl = url;
+        chartView.webContents.loadURL(url).catch(() => {});
+      }
+    } catch {
+      // Ignore invalid URLs
+    }
+    return { action: 'deny' };
+  });
+
+  // Only allow HTTPS navigation inside the embedded chart view
+  chartView.webContents.on('will-navigate', (event, targetUrl) => {
+    try {
+      const parsed = new URL(targetUrl);
+      if (parsed.protocol !== 'https:') {
+        event.preventDefault();
+      }
+    } catch {
+      event.preventDefault();
+    }
+  });
+
+  for (const evt of [
+    'did-start-loading',
+    'did-stop-loading',
+    'did-navigate',
+    'did-navigate-in-page',
+    'page-title-updated',
+  ]) {
+    chartView.webContents.on(evt, () => {
+      if (chartView && !chartView.webContents.isDestroyed()) {
+        const liveUrl = chartView.webContents.getURL();
+        if (liveUrl) chartViewCurrentUrl = liveUrl;
+      }
+      sendChartViewState();
+    });
+  }
+
+  return chartView;
+}
+
+function destroyChartView() {
+  if (!chartView) return;
+  try {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.contentView.removeChildView(chartView);
+    }
+    if (!chartView.webContents.isDestroyed()) {
+      chartView.webContents.close();
+    }
+  } catch {
+    // Ignore cleanup errors
+  }
+  chartView = null;
+  chartViewVisible = false;
+  chartViewBoundsCss = null;
+  chartViewCurrentUrl = '';
+  chartViewLoadedIcao = '';
 }
 
 function createWindow() {
@@ -241,6 +378,8 @@ function createWindow() {
   mainWindow.on('resize', () => {
     if (currentUiScaleMode === 'auto') {
       scheduleWindowZoom(mainWindow, 50);
+    } else {
+      applyChartViewBounds();
     }
   });
 
@@ -248,6 +387,8 @@ function createWindow() {
     mainWindow.on(evt, () => {
       if (currentUiScaleMode === 'auto') {
         scheduleWindowZoom(mainWindow, 35);
+      } else {
+        applyChartViewBounds();
       }
     });
   }
@@ -257,6 +398,7 @@ function createWindow() {
       clearTimeout(resizeZoomTimer);
       resizeZoomTimer = null;
     }
+    destroyChartView();
     mainWindow = null;
   });
 }
@@ -315,51 +457,227 @@ ipcMain.handle('briefingx:openChartfoxWindow', async (event, icao) => {
   const targetUrl = /^[A-Z0-9]{4}$/.test(cleanIcao)
     ? `https://chartfox.org/${cleanIcao}`
     : 'https://chartfox.org/';
+  const view = ensureChartView();
+  if (view && !view.webContents.isDestroyed()) {
+    chartViewCurrentUrl = targetUrl;
+    await view.webContents.loadURL(targetUrl).catch(() => {});
+    applyChartViewBounds();
+    sendChartViewState();
+  }
+  return { opened: true, url: targetUrl };
+});
 
-  if (chartfoxWindow && !chartfoxWindow.isDestroyed()) {
-    chartfoxWindow.loadURL(targetUrl);
-    chartfoxWindow.focus();
-    return { opened: true, url: targetUrl };
+ipcMain.handle('briefingx:chartViewSync', async (event, payload) => {
+  assertTrustedSender(event);
+  const safe = payload && typeof payload === 'object' ? payload : {};
+  const wantVisible = Boolean(safe.visible);
+
+  if (safe.bounds && typeof safe.bounds === 'object') {
+    const x = Number(safe.bounds.x);
+    const y = Number(safe.bounds.y);
+    const width = Number(safe.bounds.width);
+    const height = Number(safe.bounds.height);
+    if ([x, y, width, height].every(Number.isFinite)) {
+      chartViewBoundsCss = { x, y, width, height };
+    }
   }
 
-  chartfoxWindow = new BrowserWindow({
-    width: 1180,
-    height: 840,
-    minWidth: 760,
-    minHeight: 560,
-    title: `ChartFox — ${cleanIcao || 'Aviation Charts'} (BriefingX Companion)`,
-    icon: path.join(__dirname, '../build/icon.png'),
-    backgroundColor: '#0c1118',
-    autoHideMenuBar: true,
-    webPreferences: {
-      partition: 'persist:chartfox',
-      contextIsolation: true,
-      nodeIntegration: false,
-      sandbox: true,
-      webSecurity: true,
-      allowRunningInsecureContent: false,
-      webviewTag: false,
-    },
-  });
+  chartViewVisible = wantVisible;
 
-  chartfoxWindow.webContents.setWindowOpenHandler(({ url }) => {
+  if (!wantVisible) {
+    applyChartViewBounds();
+    return { visible: false, url: chartViewCurrentUrl };
+  }
+
+  const view = ensureChartView();
+  if (!view || view.webContents.isDestroyed()) {
+    return { visible: false, url: '' };
+  }
+
+  applyChartViewBounds();
+
+  const reqUrl = typeof safe.url === 'string' ? safe.url.trim() : '';
+  const reqIcao =
+    typeof safe.icao === 'string' ? safe.icao.trim().toUpperCase().replace(/[^A-Z0-9]/g, '') : '';
+  const forceNavigate = Boolean(safe.forceNavigate);
+  if (reqUrl) {
     try {
-      const parsed = new URL(url);
+      const parsed = new URL(reqUrl);
       if (parsed.protocol === 'https:') {
-        shell.openExternal(url);
+        const liveUrl = view.webContents.getURL() || chartViewCurrentUrl;
+        const icaoChanged = Boolean(reqIcao && reqIcao !== chartViewLoadedIcao);
+        if (forceNavigate || !liveUrl || icaoChanged) {
+          chartViewCurrentUrl = reqUrl;
+          if (reqIcao) chartViewLoadedIcao = reqIcao;
+          view.webContents.loadURL(reqUrl).catch(() => {});
+        }
       }
     } catch {
-      // Ignore invalid URLs
+      // Ignore malformed URLs
     }
-    return { action: 'deny' };
-  });
+  }
 
-  chartfoxWindow.on('closed', () => {
-    chartfoxWindow = null;
-  });
+  sendChartViewState();
+  return { visible: chartViewVisible, url: view.webContents.getURL() || chartViewCurrentUrl };
+});
 
-  await chartfoxWindow.loadURL(targetUrl);
-  return { opened: true, url: targetUrl };
+ipcMain.handle('briefingx:chartViewAction', async (event, payload) => {
+  assertTrustedSender(event);
+  const safe = payload && typeof payload === 'object' ? payload : {};
+  const action = String(safe.action || '');
+  const view = ensureChartView();
+  if (!view || view.webContents.isDestroyed()) {
+    return { ok: false, applied: false, matchCount: 0 };
+  }
+  const wc = view.webContents;
+
+  if (action === 'back') {
+    if (wc.navigationHistory ? wc.navigationHistory.canGoBack() : wc.canGoBack()) {
+      wc.goBack();
+    }
+    sendChartViewState();
+    return { ok: true };
+  }
+
+  if (action === 'forward') {
+    if (wc.navigationHistory ? wc.navigationHistory.canGoForward() : wc.canGoForward()) {
+      wc.goForward();
+    }
+    sendChartViewState();
+    return { ok: true };
+  }
+
+  if (action === 'reload') {
+    wc.reload();
+    sendChartViewState();
+    return { ok: true };
+  }
+
+  if (action === 'navigate') {
+    const reqUrl = typeof safe.url === 'string' ? safe.url.trim() : '';
+    try {
+      const parsed = new URL(reqUrl);
+      if (parsed.protocol === 'https:') {
+        chartViewCurrentUrl = reqUrl;
+        await wc.loadURL(reqUrl).catch(() => {});
+        sendChartViewState();
+        return { ok: true };
+      }
+    } catch {
+      // Ignore invalid URL
+    }
+    return { ok: false };
+  }
+
+  if (action === 'applyOfpFilter') {
+    const currentUrl = wc.getURL() || '';
+    if (!isChartfoxHostUrl(currentUrl)) {
+      return { applied: false, matchCount: 0 };
+    }
+    const filterPayload = {
+      category: typeof safe.category === 'string' ? safe.category.toUpperCase() : '',
+      query: typeof safe.query === 'string' ? safe.query.trim().slice(0, 40) : '',
+      highlightTerms: Array.isArray(safe.highlightTerms)
+        ? safe.highlightTerms
+            .map((t) => String(t || '').trim().toUpperCase())
+            .filter((t) => t.length >= 2)
+            .slice(0, 12)
+        : [],
+      clear: Boolean(safe.clear),
+    };
+
+    try {
+      const result = await wc.executeJavaScript(`(() => {
+        const cfg = ${JSON.stringify(filterPayload)};
+        const tabAliases = {
+          SID: ['SID', 'SIDS', 'DEPARTURE', 'DEPARTURES', 'DEP'],
+          STAR: ['STAR', 'STARS', 'ARRIVAL', 'ARRIVALS', 'ARR'],
+          IAP: ['APP', 'IAP', 'APPROACH', 'APPROACHES', 'APCH'],
+          GND: ['GND', 'GROUND', 'TAXI', 'AIRPORT', 'AERODROME', 'APT'],
+          GEN: ['GEN', 'GENERAL', 'INFO'],
+          ALL: ['ALL', 'ALL CHARTS'],
+        };
+
+        let tabClicked = '';
+        if (cfg.category && tabAliases[cfg.category]) {
+          const wanted = tabAliases[cfg.category];
+          const clickables = Array.from(document.querySelectorAll('button, a, [role="tab"], li'));
+          for (const el of clickables) {
+            const rect = el.getBoundingClientRect();
+            if (rect.width < 12 || rect.height < 12) continue;
+            const txt = (el.textContent || '').replace(/\\s+/g, ' ').trim().toUpperCase();
+            if (wanted.includes(txt) || wanted.some((w) => txt === w || txt.startsWith(w + ' ('))) {
+              el.click();
+              tabClicked = txt;
+              break;
+            }
+          }
+        }
+
+        let searchApplied = false;
+        const inputs = Array.from(document.querySelectorAll('input[type="search"], input[type="text"], input:not([type])'));
+        const visibleInputs = inputs.filter((inp) => {
+          const r = inp.getBoundingClientRect();
+          if (r.width < 40 || r.height < 14) return false;
+          const ph = (inp.placeholder || inp.getAttribute('aria-label') || '').toLowerCase();
+          if (ph.includes('icao') || ph.includes('airport search') || ph.includes('email') || ph.includes('user')) return false;
+          return true;
+        });
+        const targetInput =
+          visibleInputs.find((inp) => /filter|chart|search|find/i.test((inp.placeholder || '') + ' ' + (inp.getAttribute('aria-label') || ''))) ||
+          visibleInputs[0];
+
+        if (targetInput && (cfg.clear || typeof cfg.query === 'string')) {
+          const nativeSetter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value')?.set;
+          const nextVal = cfg.clear ? '' : cfg.query;
+          if (nativeSetter) {
+            nativeSetter.call(targetInput, nextVal);
+          } else {
+            targetInput.value = nextVal;
+          }
+          targetInput.dispatchEvent(new Event('input', { bubbles: true }));
+          targetInput.dispatchEvent(new Event('change', { bubbles: true }));
+          searchApplied = true;
+        }
+
+        // Clear old highlights
+        for (const prev of document.querySelectorAll('[data-bx-ofp-match="1"]')) {
+          prev.removeAttribute('data-bx-ofp-match');
+          prev.style.boxShadow = '';
+          prev.style.backgroundColor = '';
+        }
+
+        let matchCount = 0;
+        if (!cfg.clear && cfg.highlightTerms.length > 0) {
+          const rows = Array.from(document.querySelectorAll('a, button, li, [role="listitem"], [role="option"], tr'));
+          let firstEl = null;
+          for (const row of rows) {
+            const r = row.getBoundingClientRect();
+            if (r.width < 80 || r.height < 18 || r.height > 120) continue;
+            const text = (row.textContent || '').replace(/\\s+/g, ' ').trim().toUpperCase();
+            if (text.length < 3 || text.length > 220) continue;
+            if (cfg.highlightTerms.some((term) => text.includes(term))) {
+              row.setAttribute('data-bx-ofp-match', '1');
+              row.style.boxShadow = 'inset 3px 0 0 #00c4d4';
+              row.style.backgroundColor = 'rgba(0, 196, 212, 0.14)';
+              matchCount += 1;
+              if (!firstEl) firstEl = row;
+            }
+          }
+          if (firstEl && typeof firstEl.scrollIntoView === 'function') {
+            firstEl.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+          }
+        }
+
+        return { applied: true, matchCount, tabClicked, searchApplied };
+      })()`);
+      return result || { applied: false, matchCount: 0 };
+    } catch {
+      return { applied: false, matchCount: 0 };
+    }
+  }
+
+  return { ok: false };
 });
 
 ipcMain.handle('briefingx:startChartfoxOAuth', async (event, clientIdArg) => {

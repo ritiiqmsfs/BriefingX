@@ -2500,16 +2500,114 @@ textarea {
   flex-shrink: 0;
 }
 
+.charts-mode-switch {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px;
+  background: var(--bg-inset);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  gap: 2px;
+}
+
+.charts-mode-btn {
+  border: none;
+  background: transparent;
+  color: var(--text-2);
+  font-size: 11px;
+  font-weight: 700;
+  padding: 4px 8px;
+  border-radius: 3px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+  transition: background-color 0.12s ease, color 0.12s ease;
+}
+
+.charts-mode-btn:hover {
+  color: var(--text);
+}
+
+.charts-mode-btn.active {
+  background: var(--accent);
+  color: var(--accent-fg);
+}
+
 .charts-ofp-context {
   padding: 8px 14px;
   background: var(--accent-dim);
   border-bottom: 1px solid var(--line);
   display: flex;
+  flex-direction: column;
+  gap: 7px;
+  flex-shrink: 0;
+}
+
+.charts-ofp-context-top {
+  display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
   flex-wrap: wrap;
-  flex-shrink: 0;
+}
+
+.charts-ofp-chips {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+
+.charts-ofp-chip {
+  border: 1px solid rgba(0, 196, 212, 0.35);
+  background: var(--bg-panel);
+  color: var(--text);
+  font-size: 11px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  padding: 3px 8px;
+  border-radius: 3px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+  transition: border-color 0.12s ease, background-color 0.12s ease, color 0.12s ease;
+}
+
+.charts-ofp-chip:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.charts-ofp-chip.active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-fg);
+}
+
+.charts-ofp-chip.is-reset {
+  border-color: var(--line-strong);
+  color: var(--text-3);
+  font-weight: 600;
+}
+
+.charts-ofp-chip.is-reset:hover {
+  color: var(--text);
+  border-color: var(--text-2);
+}
+
+.charts-embedded-host {
+  flex: 1;
+  min-height: 0;
+  position: relative;
+  background: #0c1118;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
 }
 
 .charts-url-form {
